@@ -154,7 +154,7 @@ $$;
 
 -- Invite code sent by the browser in the "x-ll-invite" request header (Storage requests).
 create or replace function public.ll_request_invite()
-returns text language sql stable as $$
+returns text language sql stable set search_path = public as $$
   select upper(coalesce(
     nullif(current_setting('request.headers', true), '')::json ->> 'x-ll-invite',
     ''
@@ -181,7 +181,7 @@ $$;
 
 -- Sealed reports are immutable: block updates/deletes on sealed turnovers and their children.
 create or replace function public.block_if_sealed()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 declare tid uuid;
 begin
   if tg_table_name = 'turnovers' then
@@ -434,6 +434,10 @@ revoke all on public.organizations, public.organization_members, public.turnover
   public.rooms, public.evidence_photos, public.signatures, public.billing_events from anon, authenticated;
 
 revoke all on function public.ll_snapshot(uuid) from public, anon, authenticated;
+-- Internal helpers: only called from SECURITY DEFINER RPCs, triggers, and Storage policies
+-- (which run as the definer/owner), so API roles do not need direct EXECUTE.
+revoke all on function public.turnover_is_sealed(uuid) from public, anon, authenticated;
+revoke all on function public.ll_request_invite() from public, anon, authenticated;
 revoke all on function public.ll_push_turnover(text, jsonb) from public;
 revoke all on function public.ll_pull_turnover(uuid, text) from public;
 revoke all on function public.ll_pull_by_invite(text) from public;

@@ -445,9 +445,19 @@ const fetchTransport: StorageTransport = {
   async download(path, invite) {
     const { url, key } = storageBase();
     if (!url) throw new Error("Supabase URL not configured");
-    const res = await fetch(`${url}/storage/v1/object/authenticated/${EVIDENCE_BUCKET}/${path}`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}`, [INVITE_HEADER]: invite },
-    });
+    // Supabase's Smart CDN caches successful downloads by URL and ignores custom request
+    // headers in its cache key, so a cached copy could otherwise be served to a later
+    // request that lacks the matching invite header. A fresh random query parameter per
+    // request gives every download its own cache key, so the Storage RLS policy (which
+    // checks the x-ll-invite header) is always evaluated by the origin.
+    const cacheBuster = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+    const res = await fetch(
+      `${url}/storage/v1/object/authenticated/${EVIDENCE_BUCKET}/${path}?llcb=${cacheBuster}`,
+      {
+        headers: { apikey: key, Authorization: `Bearer ${key}`, [INVITE_HEADER]: invite },
+        cache: "no-store",
+      },
+    );
     if (!res.ok) throw new Error(`Download failed (${res.status}) for ${path}`);
     return await res.blob();
   },
