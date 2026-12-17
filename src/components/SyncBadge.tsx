@@ -18,8 +18,6 @@ export function SyncBadge({ turnoverId, onSynced }: { turnoverId: string; onSync
   }, [turnoverId]);
 
   const retry = async () => {
-    const before = JSON.stringify(status);
-    void before;
     const res = await syncTurnover(turnoverId);
     onSynced?.(Boolean(res.turnover));
   };

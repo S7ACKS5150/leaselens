@@ -15,6 +15,9 @@
 --   * Photos/signatures live in the PRIVATE "leaselens-evidence" Storage bucket
 --     under "<turnover_id>/...". Storage policies allow access only when the
 --     request carries the matching invite code in the "x-ll-invite" header.
+--   * RLS is enabled on every public table. Tables are only reachable through the
+--     invite-checked SECURITY DEFINER RPCs, so there are intentionally no direct
+--     table policies for anon/authenticated (default deny).
 --
 -- LeaseLens NEVER stores or moves security deposit funds.
 
@@ -453,4 +456,11 @@ drop policy if exists "ll evidence upload with invite" on storage.objects;
 create policy "ll evidence upload with invite" on storage.objects for insert to anon, authenticated
   with check (bucket_id = 'leaselens-evidence' and public.ll_storage_can_access(name, true));
 
--- No update/delete policies: uploaded evidence objects cannot be overwritten or removed via the API.
+-- UPDATE is required by Supabase Storage for upsert / overwrite requests, but evidence must be
+-- write-once: the policy exists (scoped to the bucket, roles anon + authenticated) yet its
+-- condition is always false, so no client can overwrite an uploaded photo or signature.
+-- There is deliberately no DELETE policy either.
+drop policy if exists "ll evidence no overwrite" on storage.objects;
+create policy "ll evidence no overwrite" on storage.objects for update to anon, authenticated
+  using (bucket_id = 'leaselens-evidence' and false)
+  with check (bucket_id = 'leaselens-evidence' and false);
