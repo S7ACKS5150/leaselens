@@ -1,0 +1,17 @@
+name = "leaselens-moveout-reminders"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Daily at 14:00 UTC (8:00 AM CT) — finds leases ending in ~30 days and sends reminders.
+[triggers]
+crons = ["0 14 * * *"]
+
+[vars]
+APP_URL = "https://leaselens.pages.dev"
+REMINDER_DAYS_BEFORE = "30"
+EMAIL_FROM = "reminders@leaselens.example"
+
+# Secrets (set with: wrangler secret put <NAME>)
+#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+#   RESEND_API_KEY            (optional email provider; free tier)
+#   STRIPE_WEBHOOK_SECRET

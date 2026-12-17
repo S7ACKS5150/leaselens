@@ -1,0 +1,130 @@
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useTurnover } from "../lib/useTurnover";
+import { SignaturePad } from "../components/SignaturePad";
+import type { SignerRole } from "../types";
+import { roleLabel } from "../types";
+import { sha256DataUrl } from "../lib/hash";
+import { computeReportSeal } from "../lib/seal";
+import { formatUtc, nowUtc } from "../lib/ids";
+
+function SignerBlock({
+  role,
+  defaultName,
+  existing,
+  locked,
+  onSign,
+}: {
+  role: SignerRole;
+  defaultName: string;
+  existing: { signerName: string; dataUrl: string; signedAtUtc: string; sha256: string } | undefined;
+  locked: boolean;
+  onSign: (role: SignerRole, name: string, dataUrl: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(defaultName);
+  const [ink, setInk] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+
+  if (existing) {
+    return (
+      <div className="card stack">
+        <strong>{roleLabel(role)} — signed</strong>
+        <img className="sig-preview" src={existing.dataUrl} alt={`${roleLabel(role)} signature`} />
+        <div className="small">{existing.signerName}</div>
+        <div className="muted small">{formatUtc(existing.signedAtUtc)}</div>
+        <code className="hash small">{existing.sha256}</code>
+      </div>
+    );
+  }
+  return (
+    <div className="card stack">
+      <strong>{roleLabel(role)}</strong>
+      <label className="field">
+        Full name
+        <input value={name} onChange={(e) => setName(e.target.value)} disabled={locked} />
+      </label>
+      <SignaturePad label={`${roleLabel(role)} signature`} disabled={locked} onChange={setInk} />
+      {err && <div className="error small">{err}</div>}
+      <button
+        className="btn primary block"
+        disabled={locked}
+        onClick={async () => {
+          if (!name.trim()) return setErr("Enter the signer's name.");
+          if (!ink) return setErr("Please draw a signature first.");
+          setErr("");
+          await onSign(role, name.trim(), ink);
+        }}
+      >
+        Sign as {roleLabel(role)}
+      </button>
+    </div>
+  );
+}
+
+export function SignPage() {
+  const { id } = useParams();
+  const { turnover: t, update } = useTurnover(id);
+  const [msg, setMsg] = useState("");
+
+  if (t === undefined) return <p className="muted">Loading…</p>;
+  if (!t) return <div className="card">Turnover not found.</div>;
+  const locked = t.seal !== null;
+
+  const onSign = async (role: SignerRole, name: string, dataUrl: string) => {
+    const sha256 = await sha256DataUrl(dataUrl);
+    await update((d) => {
+      if (d.seal) return;
+      d.signatures = d.signatures.filter((s) => s.role !== role);
+      d.signatures.push({ role, signerName: name, dataUrl, signedAtUtc: nowUtc(), sha256 });
+    });
+  };
+
+  const seal = async () => {
+    try {
+      const s = await computeReportSeal({ ...t, signatures: t.signatures });
+      await update((d) => {
+        d.seal = s;
+      });
+      setMsg("Report sealed and locked.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not seal");
+    }
+  };
+
+  const both = t.signatures.some((s) => s.role === "tenant") && t.signatures.some((s) => s.role === "landlord");
+
+  return (
+    <div className="stack">
+      <Link to={`/t/${t.id}`} className="link">
+        ‹ Back
+      </Link>
+      <h1>Dual sign-off</h1>
+      <p className="muted small">
+        Both parties review the room findings, then sign on this device. Once both have signed, the report can be locked
+        with a combined SHA-256 seal. Signing acknowledges the documented condition; it is not an agreement about money.
+      </p>
+      {(["tenant", "landlord"] as SignerRole[]).map((role) => (
+        <SignerBlock
+          key={role + (t.signatures.find((s) => s.role === role)?.signedAtUtc ?? "")}
+          role={role}
+          defaultName={role === "tenant" ? t.tenantName : t.landlordName}
+          existing={t.signatures.find((s) => s.role === role)}
+          locked={locked}
+          onSign={onSign}
+        />
+      ))}
+      {!locked && (
+        <button className="btn primary block big" disabled={!both} onClick={seal}>
+          {both ? "Lock & seal report" : "Waiting for both signatures"}
+        </button>
+      )}
+      {locked && t.seal && (
+        <div className="card stack small">
+          <strong>🔒 Sealed {formatUtc(t.seal.sealedAtUtc)}</strong>
+          <code className="hash">{t.seal.reportSha256}</code>
+        </div>
+      )}
+      {msg && <div className="small">{msg}</div>}
+    </div>
+  );
+}
