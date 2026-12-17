@@ -4,9 +4,27 @@ import type { Role, Turnover } from "../types";
 const PREFIX = "leaselens:turnover:";
 const ROLE_KEY = "leaselens:role";
 
-export async function saveTurnover(t: Turnover): Promise<void> {
-  t.updatedAtUtc = new Date().toISOString();
+export async function saveTurnover(t: Turnover, opts: { touch?: boolean } = {}): Promise<void> {
+  if (opts.touch !== false) t.updatedAtUtc = new Date().toISOString();
   await set(PREFIX + t.id, t);
+  // Offline-first: notify cloud sync in the background; never let sync break a local save.
+  if (opts.touch !== false) notifySaved(t.id);
+}
+
+type SaveListener = (id: string) => void;
+const saveListeners = new Set<SaveListener>();
+export function onTurnoverSaved(l: SaveListener): () => void {
+  saveListeners.add(l);
+  return () => saveListeners.delete(l);
+}
+function notifySaved(id: string) {
+  for (const l of saveListeners) {
+    try {
+      l(id);
+    } catch {
+      /* ignore listener errors */
+    }
+  }
 }
 
 export async function getTurnover(id: string): Promise<Turnover | undefined> {

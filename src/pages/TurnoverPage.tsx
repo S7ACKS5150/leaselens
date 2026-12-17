@@ -6,6 +6,8 @@ import { kindLabel } from "../types";
 import { formatUtc } from "../lib/ids";
 import { exportTurnoverJson, getTurnover } from "../lib/storage";
 import { verifyReportSeal } from "../lib/seal";
+import { SyncBadge } from "../components/SyncBadge";
+import { isCloudConfigured } from "../lib/supabaseSync";
 
 export function TurnoverPage() {
   const { id } = useParams();
@@ -99,6 +101,8 @@ export function TurnoverPage() {
         </div>
       </div>
 
+      <SyncBadge turnoverId={t.id} />
+
       <div className="card stack">
         <strong>Invite the other party</strong>
         <div className="code">{t.inviteCode}</div>
@@ -113,8 +117,9 @@ export function TurnoverPage() {
         </div>
         {copied && <div className="muted small">{copied}</div>}
         <div className="muted small">
-          The link carries the turnover details so the other party can join on their phone. Photos stay on the device
-          that captured them; use Export file to hand a full copy (with evidence) to the other party for signing.
+          {isCloudConfigured()
+            ? "The other party opens this link on their phone and gets the full turnover — rooms, hashed photos and signatures — synced from the cloud."
+            : "The link carries the turnover details so the other party can join on their phone. Photos stay on the device that captured them; use Export file to hand a full copy (with evidence) to the other party for signing."}
         </div>
       </div>
 

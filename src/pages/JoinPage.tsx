@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { decodeInvite } from "../lib/invite";
 import { findByInviteCode, getTurnover, saveTurnover } from "../lib/storage";
+import { isCloudConfigured, pullTurnoverByInvite } from "../lib/supabaseSync";
 import { DEFAULT_ROOMS, kindLabel, type Room, type Turnover } from "../types";
 import { nowUtc, uuid } from "../lib/ids";
 import { useRole } from "../components/roleContext";
@@ -14,6 +15,31 @@ export function JoinPage() {
   const [manual, setManual] = useState(code ?? "");
   const [msg, setMsg] = useState("");
   const payload = params.get("d") ? decodeInvite(params.get("d")!) : null;
+  const queryInvite = params.get("invite");
+  const [busy, setBusy] = useState(false);
+
+  // ?invite=CODE (or /join/CODE) — pull the full turnover from the cloud when sync is configured.
+  useEffect(() => {
+    const c = (queryInvite ?? (code && !params.get("d") ? code : "")).trim().toUpperCase();
+    if (!c) return;
+    (async () => {
+      const local = await findByInviteCode(c);
+      if (isCloudConfigured()) {
+        setBusy(true);
+        const res = await pullTurnoverByInvite(c);
+        setBusy(false);
+        if (res.kind === "found") return navigate(`/t/${res.turnover.id}`, { replace: true });
+        if (local) return navigate(`/t/${local.id}`, { replace: true });
+        setManual(c);
+        setMsg(res.kind === "not-found" ? "No cloud turnover found for that invite code." : `Cloud unavailable: ${res.reason}`);
+      } else if (local) {
+        navigate(`/t/${local.id}`, { replace: true });
+      } else {
+        setManual(c);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryInvite]);
 
   useEffect(() => {
     if (!code) return;
@@ -25,6 +51,12 @@ export function JoinPage() {
 
   const accept = async () => {
     if (!payload) return;
+    if (isCloudConfigured()) {
+      setBusy(true);
+      const res = await pullTurnoverByInvite(payload.code);
+      setBusy(false);
+      if (res.kind === "found") return navigate(`/t/${res.turnover.id}`);
+    }
     // Never overwrite an existing local copy (which may hold photos/signatures).
     const existing = await getTurnover(payload.id);
     if (existing) return navigate(`/t/${existing.id}`);
@@ -58,8 +90,19 @@ export function JoinPage() {
 
   const lookup = async () => {
     const found = await findByInviteCode(manual);
+    if (isCloudConfigured()) {
+      setBusy(true);
+      const res = await pullTurnoverByInvite(manual);
+      setBusy(false);
+      if (res.kind === "found") return navigate(`/t/${res.turnover.id}`);
+    }
     if (found) navigate(`/t/${found.id}`);
-    else setMsg("No turnover with that code on this device. Ask the sender to share the full invite link.");
+    else
+      setMsg(
+        isCloudConfigured()
+          ? "No turnover with that code found in the cloud or on this device."
+          : "No turnover with that code on this device. Ask the sender to share the full invite link.",
+      );
   };
 
   return (
@@ -76,8 +119,8 @@ export function JoinPage() {
             Lease {payload.leaseStart || "—"} → {payload.leaseEnd || "—"} · {payload.rooms.length} rooms
           </div>
           <div className="small muted">You'll join as {role === "tenant" ? "Renter" : "Landlord / PMC"}.</div>
-          <button className="btn primary block" onClick={accept}>
-            Accept invite
+          <button className="btn primary block" onClick={accept} disabled={busy}>
+            {busy ? "Loading from cloud…" : "Accept invite"}
           </button>
         </div>
       ) : (
@@ -91,8 +134,8 @@ export function JoinPage() {
               autoCapitalize="characters"
             />
           </label>
-          <button className="btn primary block" onClick={lookup}>
-            Find turnover
+          <button className="btn primary block" onClick={lookup} disabled={busy}>
+            {busy ? "Searching…" : "Find turnover"}
           </button>
           {msg && <p className="muted small">{msg}</p>}
         </div>
