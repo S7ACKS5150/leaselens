@@ -9,6 +9,7 @@ import { SignPage } from "./pages/SignPage";
 import { JoinPage } from "./pages/JoinPage";
 import { StatesPage } from "./pages/StatesPage";
 import { StateDetailPage } from "./pages/StateDetailPage";
+import { PricingPage } from "./pages/PricingPage";
 
 export default function App() {
   return (
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="join/:code" element={<JoinPage />} />
         <Route path="states" element={<StatesPage />} />
         <Route path="states/:slug" element={<StateDetailPage />} />
+        <Route path="pricing" element={<PricingPage />} />
         <Route path="*" element={<HomePage />} />
       </Route>
     </Routes>

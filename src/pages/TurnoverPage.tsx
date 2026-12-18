@@ -8,6 +8,7 @@ import { exportTurnoverJson, getTurnover } from "../lib/storage";
 import { verifyReportSeal } from "../lib/seal";
 import { SyncBadge } from "../components/SyncBadge";
 import { isCloudConfigured } from "../lib/supabaseSync";
+import { readStoredPlan } from "../lib/billing";
 
 export function TurnoverPage() {
   const { id } = useParams();
@@ -162,6 +163,12 @@ export function TurnoverPage() {
         <button className="btn block" onClick={pdf} disabled={busy}>
           {busy ? "Building PDF…" : `Download ${kindLabel(t.kind)} Condition Report PDF`}
         </button>
+        {!readStoredPlan() && (
+          <Link to="/pricing" className="upgrade-cta small">
+            <span>Certified reports & cloud archive · flat fee, billed outside deposits</span>
+            <strong>Upgrade →</strong>
+          </Link>
+        )}
         {t.seal && (
           <div className="card small stack">
             <div>

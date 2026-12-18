@@ -6,6 +6,7 @@ import { kindLabel } from "../types";
 import { formatUtc } from "../lib/ids";
 import { useRole } from "../components/roleContext";
 import { isSupabaseConfigured } from "../lib/supabase";
+import { readStoredPlan } from "../lib/billing";
 
 export function HomePage() {
   const [items, setItems] = useState<Turnover[] | null>(null);
@@ -45,6 +46,13 @@ export function HomePage() {
           + New turnover
         </Link>
       </section>
+
+      {!readStoredPlan() && (
+        <Link to="/pricing" className="upgrade-cta small">
+          <span>First move-in inspection is free · Plans from $25</span>
+          <strong>See pricing →</strong>
+        </Link>
+      )}
 
       <section className="stack">
         <div className="row between">
