@@ -7,7 +7,7 @@ import { formatUtc } from "../lib/ids";
 import { useRole } from "../components/roleContext";
 import { isSupabaseConfigured } from "../lib/supabase";
 import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
-import { archiveBadgeLabel, isTurnoverArchived } from "../lib/archive";
+import { archiveBadgeLabel, leaseCoverage } from "../lib/archive";
 import { isActivePortfolioOrg, PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
 
 export function HomePage() {
@@ -134,9 +134,9 @@ export function HomePage() {
                 </strong>
                 <span className={`badge ${t.seal ? "sealed" : "draft"}`}>{t.seal ? "Sealed" : "Draft"}</span>
               </div>
-              {isTurnoverArchived(t) && t.archivedUntilUtc && (
+              {leaseCoverage(t, items ?? []).covered && leaseCoverage(t, items ?? []).archivedUntilUtc && (
                 <div>
-                  <span className="badge plan">{archiveBadgeLabel(t.archivedUntilUtc)}</span>
+                  <span className="badge plan">{archiveBadgeLabel(leaseCoverage(t, items ?? []).archivedUntilUtc!)}</span>
                 </div>
               )}
               <div className="muted small">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   clearPilotOrg,
   isActivePortfolioOrg,
@@ -15,6 +15,8 @@ import { useRole } from "../components/roleContext";
 
 export function PilotPage() {
   const { setRole } = useRole();
+  const [params] = useSearchParams();
+  const subscribeIntent = params.get("subscribe") === "1";
   const [org, setOrg] = useState<PilotOrg | null>(() => readPilotOrg());
   const [companyName, setCompanyName] = useState("");
   const [unitsManaged, setUnitsManaged] = useState("10");
@@ -128,6 +130,18 @@ export function PilotPage() {
               </div>
               <a href={portfolioUrl} className="btn primary block" rel="noopener">
                 Upgrade — Portfolio Plan ($3.22/unit/month)
+              </a>
+            </div>
+          )}
+
+          {subscribeIntent && !isActivePortfolioOrg(org) && org.freeTurnoversRemaining > 0 && (
+            <div className="stack">
+              <p className="small muted">
+                Subscribe to the Portfolio Plan for <strong>{org.companyName}</strong> (org code {org.orgCode}). Your
+                subscription is linked to this org code.
+              </p>
+              <a href={portfolioUrl} className="btn primary block" rel="noopener">
+                Subscribe — Portfolio Plan ($3.22/unit/month)
               </a>
             </div>
           )}

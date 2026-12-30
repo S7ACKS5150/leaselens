@@ -120,3 +120,41 @@ export async function restoreArchivedTurnover(input: {
   if (id) return pullTurnoverById(id, code);
   return pullTurnoverByInvite(code);
 }
+
+export interface LeaseCoverage {
+  covered: boolean;
+  archivedUntilUtc: string | null;
+  /** True when coverage comes from the Full Lease Pack bought on the linked counterpart report. */
+  viaLinkedLeasePack: boolean;
+}
+
+type CoverageFields = Pick<Turnover, "id" | "kind" | "linkedMoveInId" | "archivedUntilUtc" | "paidPlan">;
+
+function activeLease(t: CoverageFields | null | undefined, now: Date): boolean {
+  return Boolean(t && t.paidPlan === "lease" && isTurnoverArchived(t, now));
+}
+
+/**
+ * A report is covered when it is itself archived, or when it is linked to the other half of a
+ * lease whose Full Lease Pack ($39) was bought — even if this report was created after payment.
+ */
+export function leaseCoverage(
+  t: CoverageFields,
+  all: readonly CoverageFields[],
+  now = new Date(),
+): LeaseCoverage {
+  if (isTurnoverArchived(t, now)) {
+    return { covered: true, archivedUntilUtc: t.archivedUntilUtc ?? null, viaLinkedLeasePack: false };
+  }
+  if (t.linkedMoveInId) {
+    const mi = all.find((x) => x.id === t.linkedMoveInId);
+    if (activeLease(mi, now)) {
+      return { covered: true, archivedUntilUtc: mi!.archivedUntilUtc ?? null, viaLinkedLeasePack: true };
+    }
+  }
+  if (t.kind === "move-in") {
+    const mo = all.find((x) => x.linkedMoveInId === t.id && activeLease(x, now));
+    if (mo) return { covered: true, archivedUntilUtc: mo.archivedUntilUtc ?? null, viaLinkedLeasePack: true };
+  }
+  return { covered: false, archivedUntilUtc: null, viaLinkedLeasePack: false };
+}

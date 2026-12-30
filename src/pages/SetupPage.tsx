@@ -8,6 +8,7 @@ import { STATE_DEPOSIT_RULES, stateSlug } from "../data/stateDepositRules";
 import { trackEvent } from "../lib/analytics";
 import { isActivePortfolioOrg, PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
 import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
+import { pricingReturnPath } from "../lib/checkoutLink";
 
 export function SetupPage() {
   const { role } = useRole();
@@ -18,6 +19,8 @@ export function SetupPage() {
   const isFromGuide = srcParam.startsWith("guide-");
   const kindParam = params.get("kind");
   const fromParam = (params.get("from") ?? "").trim();
+  const returnToPricing = params.get("next") === "pricing";
+  const pricingPlan = params.get("plan");
 
   const guideStateCode = (() => {
     if (!isFromGuide) return "";
@@ -146,7 +149,7 @@ export function SetupPage() {
         ...(srcParam ? { source: srcParam } : {}),
       },
     });
-    navigate(`/t/${t.id}`);
+    navigate(returnToPricing ? pricingReturnPath(t.id, pricingPlan) : `/t/${t.id}`);
   };
 
   const pickLinked = (id: string) => {

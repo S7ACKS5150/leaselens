@@ -1357,3 +1357,232 @@ grant execute on function public.ll_push_turnover(text, jsonb) to anon, authenti
 
 -- Phase 2 fix: sealed turnovers stay immutable except for server-side archive bookkeeping
 -- (see block_if_sealed above; applied live as leaselens_phase2_allow_archive_fields_on_sealed).
+
+-- Full Lease Pack coverage for reports linked after payment (applied live as leaselens_lease_pack_linked_coverage).
+-- LeaseLens: Full Lease Pack covers a linked move-out (or move-in) created or linked AFTER payment.
+-- ll_record_payment only extends a lease payment to linked reports that exist at payment time.
+-- This adds ll_apply_lease_pack_coverage, called at the end of every ll_push_turnover, so a report
+-- linked to a lease-paid counterpart inherits archived_until / paid_plan='lease' / paid_verified_at.
+-- Only archive bookkeeping columns change, which the sealed-report guard (block_if_sealed) permits.
+
+create or replace function public.ll_apply_lease_pack_coverage(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_row public.turnovers%rowtype;
+  v_src public.turnovers%rowtype;
+begin
+  select * into v_row from public.turnovers where id = p_id;
+  if not found then return; end if;
+
+  -- 1. This report is covered by a Full Lease Pack bought on its linked move-in.
+  if v_row.linked_move_in_id is not null then
+    select * into v_src from public.turnovers
+    where id = v_row.linked_move_in_id
+      and paid_plan = 'lease'
+      and archived_until is not null
+      and archived_until > now();
+    if found and (v_row.archived_until is null or v_row.archived_until < v_src.archived_until
+                  or v_row.paid_plan is null) then
+      update public.turnovers
+      set archived_until = greatest(coalesce(archived_until, v_src.archived_until), v_src.archived_until),
+          paid_plan = case when paid_plan = 'portfolio' then paid_plan else 'lease' end,
+          paid_verified_at = coalesce(paid_verified_at, v_src.paid_verified_at, now()),
+          updated_at = now()
+      where id = v_row.id;
+      select * into v_row from public.turnovers where id = p_id;
+    end if;
+  end if;
+
+  -- 2. This report is covered by a Full Lease Pack bought on a move-out linked to it (reverse direction).
+  if v_row.kind = 'move-in' then
+    select * into v_src from public.turnovers
+    where linked_move_in_id = v_row.id
+      and paid_plan = 'lease'
+      and archived_until is not null
+      and archived_until > now()
+    order by archived_until desc
+    limit 1;
+    if found and (v_row.archived_until is null or v_row.archived_until < v_src.archived_until
+                  or v_row.paid_plan is null) then
+      update public.turnovers
+      set archived_until = greatest(coalesce(archived_until, v_src.archived_until), v_src.archived_until),
+          paid_plan = case when paid_plan = 'portfolio' then paid_plan else 'lease' end,
+          paid_verified_at = coalesce(paid_verified_at, v_src.paid_verified_at, now()),
+          updated_at = now()
+      where id = v_row.id;
+      select * into v_row from public.turnovers where id = p_id;
+    end if;
+  end if;
+
+  -- 3. This report itself carries a Full Lease Pack: extend it to linked counterparts that exist now
+  --    (covers a move-in linked later to a lease-paid move-out, and re-pushes of lease-paid reports).
+  if v_row.paid_plan = 'lease' and v_row.archived_until is not null and v_row.archived_until > now() then
+    update public.turnovers
+    set archived_until = greatest(coalesce(archived_until, v_row.archived_until), v_row.archived_until),
+        paid_plan = case when paid_plan = 'portfolio' then paid_plan else 'lease' end,
+        paid_verified_at = coalesce(paid_verified_at, v_row.paid_verified_at, now()),
+        updated_at = now()
+    where id <> v_row.id
+      and (id = v_row.linked_move_in_id or linked_move_in_id = v_row.id)
+      and (archived_until is null or archived_until < v_row.archived_until or paid_plan is null);
+  end if;
+end;
+$$;
+
+revoke all on function public.ll_apply_lease_pack_coverage(uuid) from public, anon, authenticated;
+
+-- Update ll_push_turnover: Full Lease Pack coverage is inherited by linked reports created/linked after payment
+create or replace function public.ll_push_turnover(p_invite text, p_payload jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_inv text := upper(trim(coalesce(p_invite, '')));
+  m jsonb := p_payload -> 'turnover';
+  v_id uuid;
+  existing public.turnovers%rowtype;
+  v_org_code text := nullif(upper(trim(coalesce(m ->> 'org_code', ''))), '');
+  v_org public.organizations%rowtype;
+  v_org_id uuid := null;
+  v_init_archived_until timestamptz := null;
+  v_init_paid_plan text := null;
+  v_init_paid_at timestamptz := null;
+  r jsonb;
+  s jsonb;
+  v_seal jsonb := p_payload -> 'seal';
+  v_both boolean;
+begin
+  if m is null then raise exception 'payload.turnover is required'; end if;
+  v_id := (m ->> 'id')::uuid;
+  if v_inv = '' or v_inv <> upper(coalesce(m ->> 'invite_code', '')) then
+    raise exception 'Invite code mismatch' using errcode = '42501';
+  end if;
+
+  select * into existing from public.turnovers where id = v_id for update;
+
+  if found and existing.invite_code <> v_inv then
+    raise exception 'Invite code mismatch' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.turnovers where invite_code = v_inv and id <> v_id) then
+    raise exception 'Invite code already used by another turnover' using errcode = '23505';
+  end if;
+
+  if not found then
+    if v_org_code is not null then
+      select * into v_org from public.organizations where org_code = v_org_code for update;
+      if found then
+        if v_org.subscription_status = 'active' then
+          v_org_id := v_org.id;
+          v_init_archived_until := greatest(coalesce(v_org.archived_until, now()), now() + interval '1 year');
+          v_init_paid_plan := 'portfolio';
+          v_init_paid_at := now();
+        else
+          if v_org.free_turnovers_remaining <= 0 then
+            raise exception 'ORG_PILOT_EXHAUSTED' using errcode = 'P0001';
+          end if;
+          update public.organizations
+          set free_turnovers_remaining = free_turnovers_remaining - 1
+          where id = v_org.id;
+          v_org_id := v_org.id;
+        end if;
+      end if;
+    end if;
+
+    insert into public.turnovers (id, organization_id, invite_code, kind, created_by_role, property_address, unit, state_code,
+      lease_start, lease_end, landlord_name, landlord_email, tenant_name, tenant_email, linked_move_in_id,
+      archived_until, paid_plan, paid_verified_at, client_updated_at, created_at)
+    values (v_id, v_org_id, v_inv, m ->> 'kind', coalesce(m ->> 'created_by_role', 'landlord'), m ->> 'property_address',
+      nullif(m ->> 'unit', ''), nullif(m ->> 'state_code', ''),
+      nullif(m ->> 'lease_start', '')::date, nullif(m ->> 'lease_end', '')::date,
+      m ->> 'landlord_name', nullif(m ->> 'landlord_email', ''), m ->> 'tenant_name', nullif(m ->> 'tenant_email', ''),
+      nullif(m ->> 'linked_move_in_id', '')::uuid,
+      v_init_archived_until, v_init_paid_plan, v_init_paid_at,
+      nullif(m ->> 'updated_at', '')::timestamptz, coalesce(nullif(m ->> 'created_at', '')::timestamptz, now()));
+
+    insert into public.turnover_participants (turnover_id, party, accepted_at)
+    values (v_id, coalesce(m ->> 'created_by_role', 'landlord'), now())
+    on conflict (turnover_id, party) do nothing;
+  elsif existing.sealed_at is null then
+    if existing.client_updated_at is null
+       or nullif(m ->> 'updated_at', '')::timestamptz is null
+       or nullif(m ->> 'updated_at', '')::timestamptz >= existing.client_updated_at then
+      update public.turnovers set
+        property_address = coalesce(m ->> 'property_address', property_address),
+        unit = nullif(m ->> 'unit', ''),
+        state_code = nullif(m ->> 'state_code', ''),
+        lease_start = nullif(m ->> 'lease_start', '')::date,
+        lease_end = nullif(m ->> 'lease_end', '')::date,
+        landlord_name = coalesce(m ->> 'landlord_name', landlord_name),
+        landlord_email = nullif(m ->> 'landlord_email', ''),
+        tenant_name = coalesce(m ->> 'tenant_name', tenant_name),
+        tenant_email = nullif(m ->> 'tenant_email', ''),
+        linked_move_in_id = coalesce(nullif(m ->> 'linked_move_in_id', '')::uuid, linked_move_in_id),
+        client_updated_at = nullif(m ->> 'updated_at', '')::timestamptz,
+        updated_at = now()
+      where id = v_id;
+    end if;
+  end if;
+
+  if existing.sealed_at is null then
+    for r in select * from jsonb_array_elements(coalesce(p_payload -> 'rooms', '[]'::jsonb)) loop
+      insert into public.rooms (id, turnover_id, name, custom, sort_order)
+      values ((r ->> 'id')::uuid, v_id, r ->> 'name', coalesce((r ->> 'custom')::boolean, false),
+              coalesce((r ->> 'sort_order')::int, 0))
+      on conflict (turnover_id, name) do nothing;
+    end loop;
+
+    for r in select * from jsonb_array_elements(coalesce(p_payload -> 'photos', '[]'::jsonb)) loop
+      insert into public.evidence_photos (
+        id, room_id, turnover_id, storage_path, sha256, stored_sha256, original_file_name, original_bytes,
+        width, height, captured_at, gps_lat, gps_lng, gps_accuracy_m, condition, notes, captured_by)
+      select
+        (r ->> 'id')::uuid,
+        coalesce((select id from public.rooms where id = (r ->> 'room_id')::uuid and turnover_id = v_id),
+                 (select id from public.rooms where turnover_id = v_id and name = r ->> 'room_name' limit 1)),
+        v_id, r ->> 'storage_path', r ->> 'sha256', nullif(r ->> 'stored_sha256', ''),
+        r ->> 'original_file_name', nullif(r ->> 'original_bytes', '')::bigint,
+        nullif(r ->> 'width', '')::int, nullif(r ->> 'height', '')::int,
+        (r ->> 'captured_at')::timestamptz,
+        nullif(r ->> 'gps_lat', '')::double precision, nullif(r ->> 'gps_lng', '')::double precision,
+        nullif(r ->> 'gps_accuracy_m', '')::real,
+        r ->> 'condition', nullif(r ->> 'notes', ''), r ->> 'captured_by'
+      where exists (select 1 from public.rooms where turnover_id = v_id
+                    and (id = (r ->> 'room_id')::uuid or name = r ->> 'room_name'))
+      on conflict (id) do nothing;
+    end loop;
+
+    for s in select * from jsonb_array_elements(coalesce(p_payload -> 'signatures', '[]'::jsonb)) loop
+      insert into public.signatures (turnover_id, party, signer_name, storage_path, sha256, signed_at)
+      values (v_id, s ->> 'party', s ->> 'signer_name', s ->> 'storage_path', s ->> 'sha256',
+              coalesce((s ->> 'signed_at')::timestamptz, now()))
+      on conflict (turnover_id, party) do nothing;
+    end loop;
+
+    if v_seal is not null and v_seal <> 'null'::jsonb and (v_seal ->> 'report_sha256') is not null then
+      select (exists (select 1 from public.signatures where turnover_id = v_id and party = 'tenant')
+          and exists (select 1 from public.signatures where turnover_id = v_id and party = 'landlord'))
+      into v_both;
+      if v_both then
+        update public.turnovers
+        set sealed_at = coalesce((v_seal ->> 'sealed_at')::timestamptz, now()),
+            report_sha256 = v_seal ->> 'report_sha256',
+            updated_at = now()
+        where id = v_id and sealed_at is null;
+      end if;
+    end if;
+  end if;
+
+  -- Full Lease Pack: inherit / extend lease coverage across linked move-in and move-out reports.
+  perform public.ll_apply_lease_pack_coverage(v_id);
+
+  return public.ll_snapshot_turnover(v_id);
+end;
+$$;
+
+-- One-time backfill: linked reports that were created after a Full Lease Pack payment before this fix.
+do $$
+declare r record;
+begin
+  for r in select id from public.turnovers where linked_move_in_id is not null or paid_plan = 'lease' loop
+    perform public.ll_apply_lease_pack_coverage(r.id);
+  end loop;
+end;
+$$;

@@ -8,9 +8,17 @@ import {
   portfolioMonthlyCents,
   PORTFOLIO_MAX_UNITS,
   PORTFOLIO_MIN_UNITS,
+  type PaidPlanId,
 } from "../lib/billing";
 import { trackEvent } from "../lib/analytics";
 import { isActivePortfolioOrg, pilotCounterLabel, readPilotOrg } from "../lib/pilot";
+import { listTurnovers } from "../lib/storage";
+import { syncTurnover } from "../lib/supabaseSync";
+import { archiveBadgeLabel, leaseCoverage } from "../lib/archive";
+import { checkoutTarget, PORTFOLIO_SETUP_PATH } from "../lib/checkoutLink";
+import { kindLabel, type Turnover } from "../types";
+
+type OneTimePlan = "turnover" | "lease";
 
 export function PricingPage() {
   const plans = getPlans();
@@ -19,10 +27,57 @@ export function PricingPage() {
   const pilot = readPilotOrg();
   const portfolioActive = isActivePortfolioOrg(pilot);
   const turnoverParam = params.get("turnover");
+  const planParam = params.get("plan");
+
+  const [reports, setReports] = useState<Turnover[] | null>(null);
+  const [picking, setPicking] = useState<OneTimePlan | null>(
+    planParam === "lease" || planParam === "turnover" ? planParam : null,
+  );
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     void trackEvent("pricing_viewed");
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    listTurnovers().then((all) => alive && setReports(all));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const all = reports ?? [];
+  const paramReport = turnoverParam ? all.find((t) => t.id === turnoverParam) : undefined;
+  const paramCoverage = paramReport ? leaseCoverage(paramReport, all) : null;
+
+  /** Sync the chosen report to the cloud first, then go to Stripe with its reference. */
+  const checkoutForReport = async (checkoutUrl: string, report: Turnover) => {
+    setError("");
+    setBusyId(report.id);
+    try {
+      const res = await syncTurnover(report.id);
+      if (res.status.state !== "synced") {
+        setError(
+          res.status.state === "offline" || res.status.state === "local-only"
+            ? "This report couldn't be saved to the cloud because you're offline or cloud sync is unavailable. Checkout is paused so your payment can be linked to the report. Reconnect and try again."
+            : `This report couldn't be saved to the cloud (${res.status.detail ?? "sync error"}). Checkout is paused so your payment can be linked to the report. Please try again.`,
+        );
+        return;
+      }
+      const fresh = (await listTurnovers()) ?? [];
+      const current = fresh.find((t) => t.id === report.id) ?? report;
+      if (leaseCoverage(current, fresh).covered) {
+        setReports(fresh);
+        setError("This report is already archived in the cloud, so there's nothing to buy for it.");
+        return;
+      }
+      window.location.assign(buildCheckoutUrl(checkoutUrl, `to_${report.id}`));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <div className="stack">
@@ -35,6 +90,12 @@ export function PricingPage() {
         {portfolioActive && pilot && (
           <p className="small">
             <span className="badge plan">Verified Portfolio Plan active ({pilot.companyName})</span>
+          </p>
+        )}
+        {paramReport && (
+          <p className="small">
+            Archiving: <strong>{kindLabel(paramReport.kind)}</strong> · {paramReport.propertyAddress}
+            {paramReport.unit ? ` · Unit ${paramReport.unit}` : ""}
           </p>
         )}
       </section>
@@ -53,15 +114,14 @@ export function PricingPage() {
       </section>
 
       {plans.map((p) => {
-        const refId =
-          p.id === "portfolio"
-            ? pilot
-              ? `org_${pilot.orgCode}`
-              : null
-            : turnoverParam
-              ? `to_${turnoverParam}`
-              : null;
-        const href = p.checkoutUrl ? buildCheckoutUrl(p.checkoutUrl, refId) : undefined;
+        const target = checkoutTarget({
+          planId: p.id,
+          turnoverParam,
+          pilotOrgCode: pilot?.orgCode ?? null,
+          turnoverCovered: Boolean(paramCoverage?.covered),
+          hasCheckoutUrl: Boolean(p.checkoutUrl),
+        });
+        const oneTime = p.id === "turnover" || p.id === "lease" ? (p.id as OneTimePlan) : null;
 
         return (
           <section key={p.id} className={`card stack plan-card ${p.highlight ? "featured" : ""}`}>
@@ -117,14 +177,76 @@ export function PricingPage() {
               <Link to="/new" className="btn block">
                 Start free move-in inspection
               </Link>
-            ) : href ? (
+            ) : target.kind === "checkout" && p.checkoutUrl ? (
               <a
-                href={href}
+                href={buildCheckoutUrl(p.checkoutUrl, target.refId)}
                 className={`btn block ${p.highlight ? "primary" : ""}`}
                 rel="noopener"
               >
                 {p.id === "portfolio" ? "Subscribe — Portfolio Plan" : `Buy — ${p.priceLabel}`}
               </a>
+            ) : target.kind === "covered" ? (
+              <div className="stack small">
+                <span className="badge plan">
+                  {paramCoverage?.archivedUntilUtc
+                    ? archiveBadgeLabel(paramCoverage.archivedUntilUtc)
+                    : "Already archived"}
+                </span>
+                <span className="muted">
+                  This report is already covered by the verified cloud archive
+                  {paramCoverage?.viaLinkedLeasePack || paramReport?.paidPlan === "lease"
+                    ? " (Full Lease Pack)"
+                    : ""}
+                  . No additional purchase is needed.
+                </span>
+                <Link to="/archive" className="btn block">
+                  Open Cloud Archive →
+                </Link>
+              </div>
+            ) : target.kind === "setup-org" ? (
+              <div className="stack small">
+                <Link to={PORTFOLIO_SETUP_PATH} className="btn primary block">
+                  Set up your organization to subscribe →
+                </Link>
+                <span className="muted">
+                  The Portfolio Plan is billed to your organization's org code. Create your free pilot organization (or
+                  connect an existing org code) first, then subscribe — no card is needed to set it up.
+                </span>
+              </div>
+            ) : target.kind === "pick-report" && oneTime && p.checkoutUrl ? (
+              <div className="stack small">
+                {picking === oneTime ? (
+                  <ReportPicker
+                    plan={oneTime}
+                    priceLabel={p.priceLabel}
+                    reports={reports}
+                    all={all}
+                    busyId={busyId}
+                    error={error}
+                    onPick={(r) => void checkoutForReport(p.checkoutUrl!, r)}
+                    onCancel={() => {
+                      setPicking(null);
+                      setError("");
+                    }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={`btn block ${p.highlight ? "primary" : ""}`}
+                      onClick={() => {
+                        setPicking(oneTime);
+                        setError("");
+                      }}
+                    >
+                      Choose a report to buy — {p.priceLabel}
+                    </button>
+                    <span className="muted">
+                      Pick the report this purchase archives, or create one first, so your payment is linked to it.
+                    </span>
+                  </>
+                )}
+              </div>
             ) : (
               <button className="btn block" disabled>
                 Checkout coming soon
@@ -157,3 +279,78 @@ export function PricingPage() {
     </div>
   );
 }
+
+function ReportPicker(props: {
+  plan: OneTimePlan;
+  priceLabel: string;
+  reports: Turnover[] | null;
+  all: Turnover[];
+  busyId: string | null;
+  error: string;
+  onPick: (r: Turnover) => void;
+  onCancel: () => void;
+}) {
+  const { plan, reports, all } = props;
+  const planName = plan === "lease" ? "Full Lease Pack" : "Single Turnover Report";
+  return (
+    <div className="stack" aria-label={`Choose a report for the ${planName}`}>
+      <strong>Which report is this {planName} for?</strong>
+      <span className="muted">
+        {plan === "lease"
+          ? "The Full Lease Pack archives the move-in and the linked move-out for one lease, including a move-out you create later."
+          : "The Single Turnover Report archives one move-in or move-out."}{" "}
+        We'll save the report to the cloud before opening Stripe checkout.
+      </span>
+      {reports === null ? (
+        <span className="muted">Loading reports on this phone…</span>
+      ) : reports.length === 0 ? (
+        <span className="muted">No reports on this phone yet.</span>
+      ) : (
+        <div className="stack">
+          {reports.map((r) => {
+            const cov = leaseCoverage(r, all);
+            return (
+              <div key={r.id} className="card row between small">
+                <div>
+                  <strong>
+                    {kindLabel(r.kind)} · {r.propertyAddress}
+                    {r.unit ? ` · Unit ${r.unit}` : ""}
+                  </strong>
+                  <div className="muted">
+                    Code {r.inviteCode}
+                    {cov.covered && cov.archivedUntilUtc ? ` · ${archiveBadgeLabel(cov.archivedUntilUtc)}` : ""}
+                  </div>
+                </div>
+                {cov.covered ? (
+                  <span className="badge plan">Archived</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={props.busyId !== null}
+                    onClick={() => props.onPick(r)}
+                  >
+                    {props.busyId === r.id ? "Saving…" : `Buy ${props.priceLabel}`}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {props.error && (
+        <p className="error" role="alert">
+          {props.error}
+        </p>
+      )}
+      <Link to={`/new?next=pricing&plan=${plan}`} className="btn block">
+        Create a new report first →
+      </Link>
+      <button type="button" className="link muted" onClick={props.onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+export type { PaidPlanId };

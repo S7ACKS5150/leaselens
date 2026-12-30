@@ -1,14 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTurnover } from "../lib/useTurnover";
 import { buildInviteLink } from "../lib/invite";
 import { kindLabel, type Role } from "../types";
 import { formatUtc } from "../lib/ids";
-import { exportTurnoverJson, getTurnover } from "../lib/storage";
+import { exportTurnoverJson, getTurnover, listTurnovers } from "../lib/storage";
 import { verifyReportSeal } from "../lib/seal";
 import { SyncBadge } from "../components/SyncBadge";
 import { isCloudConfigured } from "../lib/supabaseSync";
-import { archiveBadgeLabel, isTurnoverArchived } from "../lib/archive";
+import { archiveBadgeLabel, isTurnoverArchived, leaseCoverage } from "../lib/archive";
 import { trackEvent } from "../lib/analytics";
 import { useRole } from "../components/roleContext";
 
@@ -20,6 +20,17 @@ export function TurnoverPage() {
   const [newRoom, setNewRoom] = useState("");
   const [busy, setBusy] = useState(false);
   const [sealCheck, setSealCheck] = useState<string>("");
+  const [linkedCoverage, setLinkedCoverage] = useState<{ covered: boolean; archivedUntilUtc: string | null; viaLinkedLeasePack: boolean } | null>(null);
+
+  // Full Lease Pack coverage can come from the linked move-in / move-out on this device.
+  useEffect(() => {
+    let alive = true;
+    if (!t) return;
+    listTurnovers().then((all) => alive && setLinkedCoverage(leaseCoverage(t, all)));
+    return () => {
+      alive = false;
+    };
+  }, [t]);
 
   if (t === undefined) return <p className="muted">Loading…</p>;
   if (t === null)
@@ -38,6 +49,8 @@ export function TurnoverPage() {
     t.signatures.some((s) => s.role === otherRole) ||
     t.rooms.some((r) => r.photos.some((p) => p.capturedBy === otherRole));
   const isInvitedParty = Boolean(t.joinedViaInvite) || role !== t.createdBy;
+  const covered = isTurnoverArchived(t) || Boolean(linkedCoverage?.covered);
+  const coverageUntil = t.archivedUntilUtc ?? linkedCoverage?.archivedUntilUtc ?? null;
 
   const share = async () => {
     void trackEvent("invite_shared", { turnoverId: t.id, props: { kind: t.kind } });
@@ -114,10 +127,10 @@ export function TurnoverPage() {
       </div>
 
       <SyncBadge turnoverId={t.id} />
-      {isTurnoverArchived(t) && t.archivedUntilUtc && (
+      {covered && coverageUntil && (
         <div className="card row between small">
-          <strong>Verified Cloud Archive</strong>
-          <span className="badge plan">{archiveBadgeLabel(t.archivedUntilUtc)}</span>
+          <strong>{linkedCoverage?.viaLinkedLeasePack ? "Covered by Full Lease Pack" : "Verified Cloud Archive"}</strong>
+          <span className="badge plan">{archiveBadgeLabel(coverageUntil)}</span>
         </div>
       )}
 
@@ -219,9 +232,13 @@ export function TurnoverPage() {
         <button className="btn block" onClick={pdf} disabled={busy}>
           {busy ? "Building PDF…" : `Download ${kindLabel(t.kind)} Condition Report PDF`}
         </button>
-        {isTurnoverArchived(t) ? (
+        {covered ? (
           <Link to="/archive" className="upgrade-cta small">
-            <span>Server-verified cloud archive active · restore on any device</span>
+            <span>
+              {linkedCoverage?.viaLinkedLeasePack
+                ? "Covered by your Full Lease Pack · verified cloud archive active"
+                : "Server-verified cloud archive active · restore on any device"}
+            </span>
             <strong>Open Archive →</strong>
           </Link>
         ) : (
