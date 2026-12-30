@@ -101,5 +101,6 @@ describe("markdown guide generator", () => {
       expect(rules).toContain(`/states/${slug} /security-deposits/${slug} 301`);
       expect(rules).toContain(`/states/${s.code.toLowerCase()} /security-deposits/${slug} 301`);
     }
+    expect(rules).not.toMatch(/^\/\*\s/m);
   });
 });

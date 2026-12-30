@@ -154,5 +154,5 @@
 /states/wyoming/ /security-deposits/wyoming 301
 /states/wy /security-deposits/wyoming 301
 
-# SPA fallback for app routes (not_found_handling also covers this).
-/*    /index.html   200
+# No SPA rewrite here: Workers rejects "/* /index.html 200" as a loop once _redirects is parsed.
+# App routes fall back to index.html via assets not_found_handling = single-page-application.
