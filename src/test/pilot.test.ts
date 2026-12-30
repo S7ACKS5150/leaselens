@@ -34,7 +34,7 @@ describe("PMC 10-turnover pilot", () => {
       totalFreeTurnovers: 10,
     };
     savePilotOrg(org, store);
-    expect(readPilotOrg(store)).toEqual(org);
+    expect(readPilotOrg(store)).toEqual({ ...org, subscriptionStatus: null, archivedUntilUtc: null });
     expect(pilotCounterLabel(org)).toBe("10 of 10 free turnovers left");
 
     const updated = updatePilotRemaining("pmc-1234abcd", 7, store);

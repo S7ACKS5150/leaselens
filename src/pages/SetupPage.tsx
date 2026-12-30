@@ -6,7 +6,7 @@ import { inviteCode, nowUtc, uuid } from "../lib/ids";
 import { getTurnover, listTurnovers, saveTurnover } from "../lib/storage";
 import { STATE_DEPOSIT_RULES, stateSlug } from "../data/stateDepositRules";
 import { trackEvent } from "../lib/analytics";
-import { PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
+import { isActivePortfolioOrg, PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
 import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
 
 export function SetupPage() {
@@ -99,7 +99,8 @@ export function SetupPage() {
     setNewRoom("");
   };
 
-  const pilotExhausted = Boolean(pilot && pilot.freeTurnoversRemaining <= 0);
+  const portfolioActive = isActivePortfolioOrg(pilot);
+  const pilotExhausted = Boolean(pilot && !portfolioActive && pilot.freeTurnoversRemaining <= 0);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,7 +129,7 @@ export function SetupPage() {
       ...f,
       propertyAddress: f.propertyAddress.trim(),
       linkedMoveInId: linked ? linked.id : null,
-      orgCode: pilot && pilot.freeTurnoversRemaining > 0 ? pilot.orgCode : null,
+      orgCode: pilot && (portfolioActive || pilot.freeTurnoversRemaining > 0) ? pilot.orgCode : null,
       participants: [{ role, acceptedAtUtc: now }],
       rooms,
       signatures: [],
@@ -183,9 +184,9 @@ export function SetupPage() {
       {pilot && (
         <div className="card pilot-bar stack small">
           <div className="row between">
-            <strong>{pilot.companyName} · PMC Pilot</strong>
-            <span className={`badge ${pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
-              {pilotCounterLabel(pilot)}
+            <strong>{pilot.companyName} · {portfolioActive ? "Portfolio Plan" : "PMC Pilot"}</strong>
+            <span className={`badge ${portfolioActive || pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
+              {portfolioActive ? "Active · Unlimited" : pilotCounterLabel(pilot)}
             </span>
           </div>
           {pilotExhausted && (

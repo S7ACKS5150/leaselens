@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   clearPilotOrg,
+  isActivePortfolioOrg,
   PILOT_CHANGED_EVENT,
   pilotCounterLabel,
   readPilotOrg,
@@ -94,8 +95,8 @@ export function PilotPage() {
         <section className="card stack">
           <div className="row between">
             <h2>{org.companyName}</h2>
-            <span className={`badge ${org.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
-              {pilotCounterLabel(org)}
+            <span className={`badge ${isActivePortfolioOrg(org) || org.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
+              {isActivePortfolioOrg(org) ? "Portfolio Plan active" : pilotCounterLabel(org)}
             </span>
           </div>
           <div className="small muted">
@@ -106,7 +107,16 @@ export function PilotPage() {
             uses 1 of your 10 free pilot turnovers.
           </p>
 
-          {org.freeTurnoversRemaining > 0 ? (
+          {isActivePortfolioOrg(org) ? (
+            <div className="stack">
+              <Link to="/new" className="btn primary block">
+                Start a turnover (Unlimited · Cloud Archived) →
+              </Link>
+              <Link to="/archive" className="btn block">
+                Open Org Cloud Archive →
+              </Link>
+            </div>
+          ) : org.freeTurnoversRemaining > 0 ? (
             <Link to="/new" className="btn primary block">
               Start a pilot turnover ({org.freeTurnoversRemaining} left) →
             </Link>

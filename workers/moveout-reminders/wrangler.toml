@@ -7,7 +7,7 @@ compatibility_date = "2026-12-01"
 crons = ["0 14 * * *"]
 
 [vars]
-APP_URL = "https://leaselens.pages.dev"
+APP_URL = "https://leaselens.leaselens-app.workers.dev"
 REMINDER_DAYS_BEFORE = "30"
 EMAIL_FROM = "reminders@leaselens.example"
 

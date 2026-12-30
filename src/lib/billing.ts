@@ -102,8 +102,8 @@ export function getPlans(links: Record<PaidPlanId, string> = paymentLinks()): Pl
       priceCents: PORTFOLIO_UNIT_CENTS,
       priceLabel: "$3.22",
       cadence: "per unit / month",
-      description: "Unlimited turnovers across your portfolio. Choose your unit count at checkout.",
-      features: ["Unlimited move-in / move-out turnovers", "Team invite links", "Cloud evidence archives"],
+      description: "Unlimited turnovers across your portfolio with automatic cloud archiving for every org report.",
+      features: ["Unlimited move-in / move-out turnovers", "Cloud archive while subscribed + 1 year after cancellation", "Team org code & multi-device Archive restore"],
       checkoutUrl: links.portfolio,
     },
   ];
@@ -137,7 +137,7 @@ export function stripUpgradeParams(href: string): string {
   return url.pathname + (url.searchParams.toString() ? "?" + url.searchParams.toString() : "") + url.hash;
 }
 
-export const UPGRADE_MESSAGE = "Payment received — thank you for upgrading LeaseLens!";
+export const UPGRADE_MESSAGE = "Payment received — your verified cloud archive activates automatically as soon as Stripe confirms!";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 

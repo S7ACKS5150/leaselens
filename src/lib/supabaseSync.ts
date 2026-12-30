@@ -359,6 +359,12 @@ export async function fromCloudSnapshot(
       acceptedAtUtc: iso(pt.accepted_at),
     })),
     ...(localHint?.joinedViaInvite ? { joinedViaInvite: true } : {}),
+    archivedUntilUtc: m.archived_until ? iso(m.archived_until) : localHint?.archivedUntilUtc ?? null,
+    paidPlan:
+      m.paid_plan === "turnover" || m.paid_plan === "lease" || m.paid_plan === "portfolio"
+        ? m.paid_plan
+        : localHint?.paidPlan ?? null,
+    paidVerifiedAtUtc: m.paid_verified_at ? iso(m.paid_verified_at) : localHint?.paidVerifiedAtUtc ?? null,
     rooms,
     signatures,
     seal: sealedAt && reportSha ? { reportSha256: reportSha, sealedAtUtc: sealedAt } : null,
@@ -385,9 +391,22 @@ export async function fromCloudSnapshot(
 export function mergeTurnovers(local: Turnover | undefined, cloud: Turnover): Turnover {
   if (!local) return cloud;
   const mergedParticipants = mergeParticipants(local.participants, cloud.participants);
+  const bestArchivedUntil = pickLaterIso(local.archivedUntilUtc, cloud.archivedUntilUtc);
+  const bestPaidPlan = cloud.paidPlan ?? local.paidPlan ?? null;
+  const bestPaidAt = cloud.paidVerifiedAtUtc ?? local.paidVerifiedAtUtc ?? null;
   if (local.seal) {
-    return mergedParticipants.length !== (local.participants?.length ?? 0)
-      ? { ...local, participants: mergedParticipants }
+    const changed =
+      mergedParticipants.length !== (local.participants?.length ?? 0) ||
+      bestArchivedUntil !== (local.archivedUntilUtc ?? null) ||
+      bestPaidPlan !== (local.paidPlan ?? null);
+    return changed
+      ? {
+          ...local,
+          participants: mergedParticipants,
+          archivedUntilUtc: bestArchivedUntil,
+          paidPlan: bestPaidPlan,
+          paidVerifiedAtUtc: bestPaidAt,
+        }
       : local;
   }
   if (cloud.seal) {
@@ -425,11 +444,20 @@ export function mergeTurnovers(local: Turnover | undefined, cloud: Turnover): Tu
     orgCode: newer.orgCode ?? older.orgCode ?? null,
     participants: mergedParticipants,
     ...(local.joinedViaInvite || cloud.joinedViaInvite ? { joinedViaInvite: true } : {}),
+    archivedUntilUtc: bestArchivedUntil,
+    paidPlan: bestPaidPlan,
+    paidVerifiedAtUtc: bestPaidAt,
     rooms,
     signatures,
     seal: null,
     createdAtUtc: local.createdAtUtc < cloud.createdAtUtc ? local.createdAtUtc : cloud.createdAtUtc,
   };
+}
+
+function pickLaterIso(a?: string | null, b?: string | null): string | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  return a >= b ? a : b;
 }
 
 function mergeParticipants(a?: ParticipantRecord[], b?: ParticipantRecord[]): ParticipantRecord[] {

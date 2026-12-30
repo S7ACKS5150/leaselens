@@ -372,7 +372,7 @@ ${ctaBlock("rental", "guide-index")}`;
 }
 
 export function renderSitemap(guides) {
-  const urls = ["/", "/pricing", "/pilot", "/security-deposits", ...guides.map((g) => g.slug)];
+  const urls = ["/", "/pricing", "/pilot", "/archive", "/security-deposits", ...guides.map((g) => g.slug)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${SITE_URL}${u}</loc></url>`).join("\n")}

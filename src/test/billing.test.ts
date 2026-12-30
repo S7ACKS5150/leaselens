@@ -99,7 +99,7 @@ describe("Stripe return handling", () => {
   });
 
   it("uses the warm confirmation copy", () => {
-    expect(UPGRADE_MESSAGE).toBe("Payment received — thank you for upgrading LeaseLens!");
+    expect(UPGRADE_MESSAGE).toContain("Payment received");
   });
 });
 

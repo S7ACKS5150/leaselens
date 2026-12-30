@@ -8,7 +8,7 @@ import { exportTurnoverJson, getTurnover } from "../lib/storage";
 import { verifyReportSeal } from "../lib/seal";
 import { SyncBadge } from "../components/SyncBadge";
 import { isCloudConfigured } from "../lib/supabaseSync";
-import { readStoredPlan } from "../lib/billing";
+import { archiveBadgeLabel, isTurnoverArchived } from "../lib/archive";
 import { trackEvent } from "../lib/analytics";
 import { useRole } from "../components/roleContext";
 
@@ -114,6 +114,12 @@ export function TurnoverPage() {
       </div>
 
       <SyncBadge turnoverId={t.id} />
+      {isTurnoverArchived(t) && t.archivedUntilUtc && (
+        <div className="card row between small">
+          <strong>Verified Cloud Archive</strong>
+          <span className="badge plan">{archiveBadgeLabel(t.archivedUntilUtc)}</span>
+        </div>
+      )}
 
       <section className="card stack small" aria-label="Inspection progress">
         <strong>Progress checklist</strong>
@@ -213,10 +219,15 @@ export function TurnoverPage() {
         <button className="btn block" onClick={pdf} disabled={busy}>
           {busy ? "Building PDF…" : `Download ${kindLabel(t.kind)} Condition Report PDF`}
         </button>
-        {!readStoredPlan() && (
+        {isTurnoverArchived(t) ? (
+          <Link to="/archive" className="upgrade-cta small">
+            <span>Server-verified cloud archive active · restore on any device</span>
+            <strong>Open Archive →</strong>
+          </Link>
+        ) : (
           <Link to={`/pricing?turnover=${t.id}`} className="upgrade-cta small">
-            <span>Certified reports & cloud archive · flat fee, billed outside deposits</span>
-            <strong>Upgrade →</strong>
+            <span>Add 5-year verified cloud archive · flat fee, billed outside deposits</span>
+            <strong>Archive report →</strong>
           </Link>
         )}
         {locked && t.seal && (

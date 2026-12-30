@@ -5,21 +5,19 @@ import {
   clampUnits,
   formatUsd,
   getPlans,
-  planName,
   portfolioMonthlyCents,
   PORTFOLIO_MAX_UNITS,
   PORTFOLIO_MIN_UNITS,
-  readStoredPlan,
 } from "../lib/billing";
 import { trackEvent } from "../lib/analytics";
-import { pilotCounterLabel, readPilotOrg } from "../lib/pilot";
+import { isActivePortfolioOrg, pilotCounterLabel, readPilotOrg } from "../lib/pilot";
 
 export function PricingPage() {
   const plans = getPlans();
   const [params] = useSearchParams();
   const [units, setUnits] = useState(10);
-  const stored = readStoredPlan();
   const pilot = readPilotOrg();
+  const portfolioActive = isActivePortfolioOrg(pilot);
   const turnoverParam = params.get("turnover");
 
   useEffect(() => {
@@ -34,9 +32,9 @@ export function PricingPage() {
         <p className="muted small">
           Flat fees are billed outside security deposits. LeaseLens never holds or deducts from security deposit funds.
         </p>
-        {stored && (
+        {portfolioActive && pilot && (
           <p className="small">
-            <span className="badge plan">Current plan: {planName(stored.plan)}</span>
+            <span className="badge plan">Verified Portfolio Plan active ({pilot.companyName})</span>
           </p>
         )}
       </section>
@@ -144,8 +142,17 @@ export function PricingPage() {
         </p>
       </section>
 
+      <section className="card small">
+        <strong>Already have an archived report?</strong>
+        <p className="muted">
+          View your verified archive expiration dates or restore reports on another device.{" "}
+          <Link to="/archive">Open Cloud Archive →</Link>
+        </p>
+      </section>
+
       <section className="card muted small">
-        Payments are processed securely by Stripe. Prices in USD. Promo codes can be entered at checkout.
+        Payments are processed securely by Stripe and verified server-side via webhook. Prices in USD. Promo codes can
+        be entered at checkout. Free users' on-device data is never deleted or expired.
       </section>
     </div>
   );

@@ -4,29 +4,26 @@ import { getRole, setRole } from "../lib/storage";
 import type { Role } from "../types";
 import { RoleContext } from "./roleContext";
 import { UpgradeBanner } from "./UpgradeBanner";
-import { PLAN_CHANGED_EVENT, planName, readStoredPlan } from "../lib/billing";
-import type { PlanId } from "../lib/billing";
 import { trackSourceLanding } from "../lib/analytics";
+import { isActivePortfolioOrg, PILOT_CHANGED_EVENT, readPilotOrg, type PilotOrg } from "../lib/pilot";
 
 export function Layout() {
   const [role, setRoleState] = useState<Role>(getRole());
   const navigate = useNavigate();
   const location = useLocation();
-  const [plan, setPlan] = useState<PlanId>(() => readStoredPlan()?.plan ?? "free");
+  const [pilot, setPilot] = useState<PilotOrg | null>(() => readPilotOrg());
   useEffect(() => setRole(role), [role]);
   useEffect(() => {
-    const sync = () => setPlan(readStoredPlan()?.plan ?? "free");
+    const sync = () => setPilot(readPilotOrg());
     sync();
-    window.addEventListener(PLAN_CHANGED_EVENT, sync);
-    return () => window.removeEventListener(PLAN_CHANGED_EVENT, sync);
+    window.addEventListener(PILOT_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(PILOT_CHANGED_EVENT, sync);
   }, [location.pathname]);
   useEffect(() => {
     trackSourceLanding(location.search, location.pathname);
   }, [location.pathname, location.search]);
-  const planLabel = planName(plan)
-    .replace(" (Landlords & PMCs)", "")
-    .replace("Single ", "")
-    .replace("Full ", "");
+
+  const portfolioActive = isActivePortfolioOrg(pilot);
 
   return (
     <RoleContext.Provider value={{ role, setRole: setRoleState }}>
@@ -37,17 +34,17 @@ export function Layout() {
             <span>LeaseLens</span>
           </button>
           <div className="topbar-right">
-          <NavLink to="/pricing" className="plan-link" aria-label="Pricing and upgrade">
-            {planLabel}
-          </NavLink>
-          <div className="role-switch" role="group" aria-label="Your role">
-            <button className={role === "tenant" ? "active" : ""} onClick={() => setRoleState("tenant")}>
-              Renter
-            </button>
-            <button className={role === "landlord" ? "active" : ""} onClick={() => setRoleState("landlord")}>
-              Landlord
-            </button>
-          </div>
+            <NavLink to="/archive" className="plan-link" aria-label="Cloud Archive">
+              {portfolioActive ? "Portfolio" : "Archive"}
+            </NavLink>
+            <div className="role-switch" role="group" aria-label="Your role">
+              <button className={role === "tenant" ? "active" : ""} onClick={() => setRoleState("tenant")}>
+                Renter
+              </button>
+              <button className={role === "landlord" ? "active" : ""} onClick={() => setRoleState("landlord")}>
+                Landlord
+              </button>
+            </div>
           </div>
         </header>
         <UpgradeBanner />

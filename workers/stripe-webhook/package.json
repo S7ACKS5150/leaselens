@@ -1,0 +1,8 @@
+{
+  "name": "leaselens-stripe-webhook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy"
+  }
+}

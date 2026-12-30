@@ -6,8 +6,9 @@ import { kindLabel } from "../types";
 import { formatUtc } from "../lib/ids";
 import { useRole } from "../components/roleContext";
 import { isSupabaseConfigured } from "../lib/supabase";
-import { buildCheckoutUrl, paymentLinks, readStoredPlan } from "../lib/billing";
-import { PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
+import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
+import { archiveBadgeLabel, isTurnoverArchived } from "../lib/archive";
+import { isActivePortfolioOrg, PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
 
 export function HomePage() {
   const [items, setItems] = useState<Turnover[] | null>(null);
@@ -57,12 +58,19 @@ export function HomePage() {
       {pilot ? (
         <section className="card pilot-bar stack small">
           <div className="row between">
-            <strong>{pilot.companyName} · PMC Pilot</strong>
-            <span className={`badge ${pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
-              {pilotCounterLabel(pilot)}
+            <strong>{pilot.companyName} · {isActivePortfolioOrg(pilot) ? "Portfolio Plan" : "PMC Pilot"}</strong>
+            <span className={`badge ${isActivePortfolioOrg(pilot) || pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
+              {isActivePortfolioOrg(pilot) ? "Active · Unlimited" : pilotCounterLabel(pilot)}
             </span>
           </div>
-          {pilot.freeTurnoversRemaining === 0 ? (
+          {isActivePortfolioOrg(pilot) ? (
+            <div className="row between">
+              <span className="muted">Cloud archive active for all org reports</span>
+              <Link to="/archive" className="link">
+                Open Archive →
+              </Link>
+            </div>
+          ) : pilot.freeTurnoversRemaining === 0 ? (
             <div className="row between">
               <span className="muted">Free pilot used — existing turnovers stay unlocked.</span>
               <a
@@ -89,9 +97,9 @@ export function HomePage() {
         </Link>
       )}
 
-      {!readStoredPlan() && (
+      {!isActivePortfolioOrg(pilot) && (
         <Link to="/pricing" className="upgrade-cta small">
-          <span>First move-in inspection is free · Plans from $25</span>
+          <span>First move-in inspection is free · 5-year cloud archive from $25</span>
           <strong>See pricing →</strong>
         </Link>
       )}
@@ -126,6 +134,11 @@ export function HomePage() {
                 </strong>
                 <span className={`badge ${t.seal ? "sealed" : "draft"}`}>{t.seal ? "Sealed" : "Draft"}</span>
               </div>
+              {isTurnoverArchived(t) && t.archivedUntilUtc && (
+                <div>
+                  <span className="badge plan">{archiveBadgeLabel(t.archivedUntilUtc)}</span>
+                </div>
+              )}
               <div className="muted small">
                 {kindLabel(t.kind)} · {t.rooms.length} rooms · {photos} photos · {t.signatures.length}/2 signatures
               </div>
@@ -158,6 +171,14 @@ export function HomePage() {
             ))}
           </details>
         )}
+      </section>
+
+      <section className="card small">
+        <strong>Cloud Archive &amp; restore</strong>
+        <p className="muted">
+          Restore verified archived reports and photos on any device with your invite code or org code.{" "}
+          <Link to="/archive">Open Cloud Archive →</Link>
+        </p>
       </section>
 
       <section className="card small">

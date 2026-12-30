@@ -88,7 +88,7 @@ describe("markdown guide generator", () => {
     for (const g of guides) expect(index).toContain(`href="${g.slug}"`);
     const sitemap = readFileSync(join(out, "sitemap.xml"), "utf8");
     expect(index).toContain('href="/pilot"');
-    expect(sitemap.match(/<loc>/g)).toHaveLength(55);
+    expect(sitemap.match(/<loc>/g)).toHaveLength(56);
     expect(sitemap).toContain(`<loc>${SITE_URL}/pilot</loc>`);
     expect(sitemap).toContain(`<loc>${SITE_URL}/security-deposits/district-of-columbia</loc>`);
     expect(sitemap).toBe(renderSitemap(guides));

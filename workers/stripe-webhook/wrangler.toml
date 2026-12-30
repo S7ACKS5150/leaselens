@@ -1,0 +1,11 @@
+name = "leaselens-stripe-webhook"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+SUPABASE_URL = "https://ucmeiogxdcioedduakbj.supabase.co"
+
+# Secrets (set via Cloudflare API / wrangler secret put):
+#   STRIPE_WEBHOOK_SECRET
+#   LL_WEBHOOK_RPC_SECRET
+#   SUPABASE_PUBLISHABLE_KEY (non-secret public key, also safe as plain var)

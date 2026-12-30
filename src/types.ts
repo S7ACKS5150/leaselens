@@ -90,6 +90,12 @@ export interface Turnover {
   participants?: ParticipantRecord[];
   /** True on the device that joined this turnover via an invite link/code */
   joinedViaInvite?: boolean;
+  /** Server-verified cloud archive expiration (ISO UTC), set only via verified Stripe webhook */
+  archivedUntilUtc?: string | null;
+  /** Server-verified paid plan for this turnover */
+  paidPlan?: "turnover" | "lease" | "portfolio" | null;
+  /** Server-verified payment timestamp (ISO UTC) */
+  paidVerifiedAtUtc?: string | null;
   rooms: Room[];
   signatures: SignatureRecord[];
   seal: Seal | null;

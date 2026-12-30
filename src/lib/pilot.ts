@@ -17,6 +17,12 @@ export interface PilotOrg {
   unitsManaged: number;
   freeTurnoversRemaining: number;
   totalFreeTurnovers: number;
+  subscriptionStatus?: "active" | "canceled" | null;
+  archivedUntilUtc?: string | null;
+}
+
+export function isActivePortfolioOrg(org: PilotOrg | null | undefined): boolean {
+  return org?.subscriptionStatus === "active";
 }
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -56,6 +62,8 @@ export function readPilotOrg(storage: StorageLike | undefined = safeStorage()): 
         typeof p.totalFreeTurnovers === "number" && p.totalFreeTurnovers > 0
           ? p.totalFreeTurnovers
           : PILOT_TOTAL_FREE_TURNOVERS,
+      subscriptionStatus: p.subscriptionStatus === "active" || p.subscriptionStatus === "canceled" ? p.subscriptionStatus : null,
+      archivedUntilUtc: typeof p.archivedUntilUtc === "string" && p.archivedUntilUtc ? p.archivedUntilUtc : null,
     };
   } catch {
     return null;
@@ -107,6 +115,8 @@ function parseRpcOrg(data: unknown): PilotOrg | null {
     unitsManaged: typeof r.units_managed === "number" ? r.units_managed : 1,
     freeTurnoversRemaining: typeof r.free_turnovers_remaining === "number" ? r.free_turnovers_remaining : 0,
     totalFreeTurnovers: typeof r.total_free_turnovers === "number" ? r.total_free_turnovers : PILOT_TOTAL_FREE_TURNOVERS,
+    subscriptionStatus: r.subscription_status === "active" || r.subscription_status === "canceled" ? r.subscription_status : null,
+    archivedUntilUtc: typeof r.archived_until === "string" && r.archived_until ? r.archived_until : null,
   };
 }
 
