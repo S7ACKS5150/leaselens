@@ -66,3 +66,8 @@ export function decodeInvite(encoded: string): InvitePayload | null {
 export function buildInviteLink(t: Turnover, origin = window.location.origin): string {
   return `${origin}/join/${t.inviteCode}?d=${encodeInvite(t)}`;
 }
+
+/** Default role for someone opening an invite link: always the opposite party. */
+export function inviteeRoleFor(from: Role): Role {
+  return from === "landlord" ? "tenant" : "landlord";
+}

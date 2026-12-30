@@ -278,6 +278,7 @@ export async function fromCloudSnapshot(
   const byId = new Map(rooms.map((r) => [r.id, r]));
 
   for (const p of snap.photos ?? []) {
+    if (p.storage_path) markUploadedPath(p.storage_path);
     const room = byId.get(p.room_id);
     if (!room) continue;
     const localPhoto = localHint?.rooms.flatMap((r) => r.photos).find((x) => x.id === p.id);
@@ -320,6 +321,7 @@ export async function fromCloudSnapshot(
 
   const signatures: SignatureRecord[] = [];
   for (const s of snap.signatures ?? []) {
+    if (s.storage_path) markUploadedPath(s.storage_path);
     const role: SignerRole = s.party === "landlord" ? "landlord" : "tenant";
     const localSig = localHint?.signatures.find((x) => x.role === role && x.sha256 === s.sha256);
     let dataUrl: string;
@@ -439,6 +441,72 @@ function mergeParticipants(a?: ParticipantRecord[], b?: ParticipantRecord[]): Pa
   return [...byRole.values()].sort((x, y) => x.acceptedAtUtc.localeCompare(y.acceptedAtUtc));
 }
 
+// ---------------------------------------------------------------- uploaded path cache
+// Storage objects are write-once (UPDATE is denied by RLS), so re-uploading an existing
+// path returns 409 / Duplicate / KeyAlreadyExists. Track uploaded paths locally and seed
+// from cloud snapshots so repeated syncs skip already-uploaded photos and signatures.
+
+const UPLOADED_PATHS_KEY = "leaselens.uploaded_paths";
+const MAX_UPLOADED_PATHS = 2000;
+let uploadedPathsCache: Set<string> | null = null;
+
+function loadUploadedPaths(): Set<string> {
+  if (uploadedPathsCache) return uploadedPathsCache;
+  const set = new Set<string>();
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(UPLOADED_PATHS_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          for (const item of arr) if (typeof item === "string" && item) set.add(item);
+        }
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  uploadedPathsCache = set;
+  return set;
+}
+
+function persistUploadedPaths(set: Set<string>) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const arr = [...set];
+      const trimmed = arr.length > MAX_UPLOADED_PATHS ? arr.slice(arr.length - MAX_UPLOADED_PATHS) : arr;
+      localStorage.setItem(UPLOADED_PATHS_KEY, JSON.stringify(trimmed));
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+export function hasUploadedPath(path: string): boolean {
+  return loadUploadedPaths().has(path);
+}
+
+export function markUploadedPath(path: string): void {
+  if (!path) return;
+  const set = loadUploadedPaths();
+  if (set.has(path)) return;
+  set.add(path);
+  persistUploadedPaths(set);
+}
+
+export function __resetUploadedPathsForTests(): void {
+  uploadedPathsCache = new Set<string>();
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(UPLOADED_PATHS_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function isDuplicateStorageResponse(status: number, bodyText: string): boolean {
+  return status === 409 || /duplicate|keyalreadyexists|already\s+exists|"409"/i.test(bodyText);
+}
+
 // ---------------------------------------------------------------- transport helpers
 // Storage REST is called directly so each request can carry the invite-code header
 // that the storage RLS policies check (x-ll-invite).
@@ -475,9 +543,13 @@ const fetchTransport: StorageTransport = {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      if (res.status === 409 || /exist|duplicate/i.test(text)) return; // already uploaded
+      if (isDuplicateStorageResponse(res.status, text)) {
+        markUploadedPath(path);
+        return; // already uploaded (write-once bucket)
+      }
       throw new Error(`Upload failed (${res.status}) ${text}`.trim());
     }
+    markUploadedPath(path);
   },
   async download(path, invite) {
     const { url, key } = storageBase();
@@ -504,15 +576,23 @@ function transport(): StorageTransport {
   return transportOverride ?? fetchTransport;
 }
 
-async function uploadDataUrl(path: string, dataUrl: string, invite: string, contentType: string): Promise<Blob> {
+async function uploadDataUrl(path: string, dataUrl: string, invite: string, contentType: string): Promise<Blob | null> {
+  if (hasUploadedPath(path)) return null;
   const blob = dataUrlToBlob(dataUrl);
   try {
     await transport().upload(path, blob, invite, contentType);
+    markUploadedPath(path);
   } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (isDuplicateStorageResponse(0, msg) || /\b409\b/.test(msg)) {
+      markUploadedPath(path);
+      return blob;
+    }
     // Sealed turnovers reject new uploads. If the object is already stored, that's fine;
     // otherwise surface the error.
     try {
       await transport().download(path, invite);
+      markUploadedPath(path);
     } catch {
       throw e;
     }
@@ -562,12 +642,17 @@ async function doSync(id: string): Promise<SyncResult> {
     const first = await client.rpc("ll_push_turnover", { p_invite: invite, p_payload: metaOnly });
     if (first.error) throw new Error(first.error.message);
 
-    // 2. Upload photos + signatures (idempotent: existing objects are skipped), recording stored hashes.
+    // Seed uploaded-path cache from the cloud snapshot returned by step 1 so we never re-upload existing objects.
+    const existingSnap = first.data as CloudSnapshot | null;
+    for (const cp of existingSnap?.photos ?? []) if (cp.storage_path) markUploadedPath(cp.storage_path);
+    for (const cs of existingSnap?.signatures ?? []) if (cs.storage_path) markUploadedPath(cs.storage_path);
+
+    // 2. Upload only new photos + signatures (already-uploaded objects are skipped).
     const storedHashes: Record<string, string> = {};
     for (const room of local.rooms) {
       for (const p of room.photos) {
         const blob = await uploadDataUrl(photoStoragePath(id, room.id, p.id), p.dataUrl, invite, "image/jpeg");
-        storedHashes[p.id] = await sha256Blob(blob);
+        if (blob) storedHashes[p.id] = await sha256Blob(blob);
       }
     }
     for (const s of local.signatures) {

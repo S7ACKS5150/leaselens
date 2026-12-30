@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { decodeInvite } from "../lib/invite";
+import { decodeInvite, inviteeRoleFor } from "../lib/invite";
 import { findByInviteCode, getTurnover, saveTurnover } from "../lib/storage";
 import { acceptInviteInCloud, isCloudConfigured } from "../lib/supabaseSync";
 import { DEFAULT_ROOMS, kindLabel, type Role, type Room, type Turnover } from "../types";
@@ -24,12 +24,26 @@ export function JoinPage() {
   const { code } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { role } = useRole();
+  const { role, setRole } = useRole();
   const [manual, setManual] = useState(code ?? "");
   const [msg, setMsg] = useState("");
   const payload = params.get("d") ? decodeInvite(params.get("d")!) : null;
   const queryInvite = params.get("invite");
   const [busy, setBusy] = useState(false);
+
+  // Default the invitee's role to the opposite of the inviter's role and persist it.
+  // (e.g., landlord invite -> renter; renter invite -> landlord/PMC).
+  const defaultedForInvite = useRef<string | null>(null);
+  const expectedInviteRole: Role | null = payload ? inviteeRoleFor(payload.from) : null;
+  useEffect(() => {
+    if (!payload || !expectedInviteRole) return;
+    if (defaultedForInvite.current === payload.code) return;
+    defaultedForInvite.current = payload.code;
+    setRole(expectedInviteRole);
+  }, [payload, expectedInviteRole, setRole]);
+
+  const effectiveRole: Role =
+    payload && expectedInviteRole && defaultedForInvite.current !== payload.code ? expectedInviteRole : role;
 
   // ?invite=CODE (or /join/CODE) — accept invite & pull full turnover from cloud when sync is configured.
   useEffect(() => {
@@ -39,10 +53,13 @@ export function JoinPage() {
       const local = await findByInviteCode(c);
       if (isCloudConfigured()) {
         setBusy(true);
-        const res = await acceptInviteInCloud(c, role);
+        // Pass undefined so server defaults participant role to the opposite of created_by_role.
+        const res = await acceptInviteInCloud(c);
         setBusy(false);
         if (res.kind === "found") {
-          void trackEvent("invite_accepted", { turnoverId: res.turnover.id, props: { role } });
+          const inviteeRole = inviteeRoleFor(res.turnover.createdBy);
+          setRole(inviteeRole);
+          void trackEvent("invite_accepted", { turnoverId: res.turnover.id, props: { role: inviteeRole } });
           return navigate(`/t/${res.turnover.id}`, { replace: true });
         }
         if (local) return navigate(`/t/${local.id}`, { replace: true });
@@ -67,7 +84,8 @@ export function JoinPage() {
 
   const accept = async () => {
     if (!payload) return;
-    const joiningRole: Role = role === payload.from ? (payload.from === "landlord" ? "tenant" : "landlord") : role;
+    const joiningRole: Role = effectiveRole;
+    setRole(joiningRole);
     if (isCloudConfigured()) {
       setBusy(true);
       const res = await acceptInviteInCloud(payload.code, joiningRole);
@@ -121,10 +139,12 @@ export function JoinPage() {
     const found = await findByInviteCode(manual);
     if (isCloudConfigured()) {
       setBusy(true);
-      const res = await acceptInviteInCloud(manual, role);
+      const res = await acceptInviteInCloud(manual);
       setBusy(false);
       if (res.kind === "found") {
-        void trackEvent("invite_accepted", { turnoverId: res.turnover.id, props: { role } });
+        const inviteeRole = inviteeRoleFor(res.turnover.createdBy);
+        setRole(inviteeRole);
+        void trackEvent("invite_accepted", { turnoverId: res.turnover.id, props: { role: inviteeRole } });
         return navigate(`/t/${res.turnover.id}`);
       }
     }
@@ -150,7 +170,9 @@ export function JoinPage() {
           <div className="muted small">
             Invite code {payload.code} · Landlord/PMC: {payload.landlordName} · Tenant: {payload.tenantName}
           </div>
-          <div className="muted small">Joining as {role === "tenant" ? "Renter" : "Landlord / PMC"} (switch in top bar if needed).</div>
+          <div className="muted small">
+            Joining as {effectiveRole === "tenant" ? "Renter" : "Landlord / PMC"} (switch in top bar if needed).
+          </div>
           <button className="btn primary block" onClick={accept} disabled={busy}>
             Accept & open turnover
           </button>

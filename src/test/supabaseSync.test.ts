@@ -290,3 +290,66 @@ describe("sync + invite-code cloud pull (mocked client)", () => {
     expect((await getTurnover(t.id))?.rooms[0].photos).toHaveLength(1);
   });
 });
+
+describe("storage upload deduplication & duplicate handling", () => {
+  it("skips already-uploaded photos on subsequent syncs and treats Duplicate/KeyAlreadyExists as success", async () => {
+    const {
+      __resetUploadedPathsForTests,
+      isDuplicateStorageResponse,
+      photoStoragePath,
+    } = await import("../lib/supabaseSync");
+    __resetUploadedPathsForTests();
+
+    expect(isDuplicateStorageResponse(409, "")).toBe(true);
+    expect(isDuplicateStorageResponse(400, '{"statusCode":"409","error":"Duplicate","message":"The resource already exists"}')).toBe(true);
+    expect(isDuplicateStorageResponse(400, "KeyAlreadyExists")).toBe(true);
+    expect(isDuplicateStorageResponse(500, "Internal server error")).toBe(false);
+
+    const t = await makeTurnover("99999999-9999-4999-8999-999999999999");
+    await saveTurnover(t);
+
+    const uploadedPaths: string[] = [];
+    const client = {
+      rpc: vi.fn(async (_fn: string, args: { p_payload?: { turnover: Record<string, unknown>; rooms: unknown[]; photos: unknown[]; signatures: unknown[] } }) => ({
+        data: {
+          turnover: args.p_payload?.turnover ?? {},
+          rooms: args.p_payload?.rooms ?? [],
+          photos: args.p_payload?.photos ?? [],
+          signatures: args.p_payload?.signatures ?? [],
+        },
+        error: null,
+      })),
+    } as unknown as SupabaseClient;
+
+    __setSupabaseClientForTests(client);
+    __setStorageTransportForTests({
+      upload: async (path) => {
+        uploadedPaths.push(path);
+      },
+      download: async () => new Blob(),
+    });
+
+    // First sync uploads the photo once
+    const firstRes = await syncTurnover(t.id);
+    expect(firstRes.status.state).toBe("synced");
+    expect(uploadedPaths).toEqual([photoStoragePath(t.id, t.rooms[0].id, t.rooms[0].photos[0].id)]);
+
+    // Second sync skips the already-uploaded photo completely (0 new uploads)
+    const secondRes = await syncTurnover(t.id);
+    expect(secondRes.status.state).toBe("synced");
+    expect(uploadedPaths).toHaveLength(1);
+
+    // Even if cache is cleared and Storage returns Duplicate / KeyAlreadyExists, it succeeds cleanly
+    __resetUploadedPathsForTests();
+    __setStorageTransportForTests({
+      upload: async () => {
+        throw new Error('Upload failed (400) {"statusCode":"409","error":"Duplicate","message":"KeyAlreadyExists"}');
+      },
+      download: async () => {
+        throw new Error("should not need download fallback on Duplicate");
+      },
+    });
+    const dupRes = await syncTurnover(t.id);
+    expect(dupRes.status.state).toBe("synced");
+  });
+});
