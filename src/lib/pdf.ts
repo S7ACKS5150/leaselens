@@ -9,7 +9,23 @@ const NAVY: [number, number, number] = [15, 61, 92];
 const GOLD: [number, number, number] = [214, 150, 32];
 const GRAY: [number, number, number] = [90, 100, 110];
 
-export const PDF_FOOTER = "Verified by LeaseLens — Manage your first 10 unit turnovers free";
+export const SITE_ORIGIN = "https://leaselens.leaselens-app.workers.dev";
+export const PDF_FOOTER_PILOT = "Verified by LeaseLens — Try 10 free unit turnovers: leaselens.leaselens-app.workers.dev/pilot?src=pdf";
+export const PDF_FOOTER_RENTER = "Verified by LeaseLens — Start a free move-in inspection: leaselens.leaselens-app.workers.dev/new?src=pdf";
+export const PDF_FOOTER = PDF_FOOTER_PILOT;
+
+export function pdfFooterTarget(t: Pick<Turnover, "createdBy">): { text: string; url: string } {
+  if (t.createdBy === "tenant") {
+    return {
+      text: PDF_FOOTER_RENTER,
+      url: `${SITE_ORIGIN}/new?src=pdf`,
+    };
+  }
+  return {
+    text: PDF_FOOTER_PILOT,
+    url: `${SITE_ORIGIN}/pilot?src=pdf`,
+  };
+}
 
 const PAGE_W = 612; // US Letter, pt
 const PAGE_H = 792;
@@ -225,13 +241,15 @@ export async function buildConditionReportPdf(t: Turnover, moveIn?: Turnover | n
   d.ensure(disc.length * 9);
   pdf.text(disc, M, d.y + 8);
 
-  // Footer on every page
+  // Tappable footer with clickable link annotation on every page
+  const footer = pdfFooterTarget(t);
   const pages = pdf.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     pdf.setPage(i);
     pdf.setDrawColor(...GOLD).setLineWidth(0.8).line(M, FOOTER_Y - 10, PAGE_W - M, FOOTER_Y - 10);
-    pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...NAVY).text(PDF_FOOTER, M, FOOTER_Y);
-    pdf.setFont("helvetica", "normal").setTextColor(...GRAY).text(`Page ${i} of ${pages}`, PAGE_W - M, FOOTER_Y, { align: "right" });
+    pdf.setFont("helvetica", "bold").setFontSize(7.5).setTextColor(...NAVY);
+    pdf.textWithLink(footer.text, M, FOOTER_Y, { url: footer.url });
+    pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(...GRAY).text(`Page ${i} of ${pages}`, PAGE_W - M, FOOTER_Y, { align: "right" });
   }
   return pdf;
 }

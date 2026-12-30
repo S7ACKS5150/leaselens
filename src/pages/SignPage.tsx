@@ -7,6 +7,8 @@ import { roleLabel } from "../types";
 import { sha256DataUrl } from "../lib/hash";
 import { computeReportSeal } from "../lib/seal";
 import { formatUtc, nowUtc } from "../lib/ids";
+import { trackEvent } from "../lib/analytics";
+import { useRole } from "../components/roleContext";
 
 function SignerBlock({
   role,
@@ -63,6 +65,7 @@ function SignerBlock({
 
 export function SignPage() {
   const { id } = useParams();
+  const { role: activeRole } = useRole();
   const { turnover: t, update } = useTurnover(id);
   const [msg, setMsg] = useState("");
 
@@ -85,6 +88,7 @@ export function SignPage() {
       await update((d) => {
         d.seal = s;
       });
+      void trackEvent("sealed", { turnoverId: t.id, props: { kind: t.kind } });
       setMsg("Report sealed and locked.");
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not seal");
@@ -122,6 +126,15 @@ export function SignPage() {
         <div className="card stack small">
           <strong>🔒 Sealed {formatUtc(t.seal.sealedAtUtc)}</strong>
           <code className="hash">{t.seal.reportSha256}</code>
+        </div>
+      )}
+      {locked && (t.joinedViaInvite || activeRole !== t.createdBy) && (
+        <div className="card stack small">
+          <strong>Start your own free inspection</strong>
+          <p className="muted">Need move-in or move-out proof for your next lease or unit?</p>
+          <Link to="/new?src=invite" className="btn primary block">
+            Start your own free inspection →
+          </Link>
         </div>
       )}
       {msg && <div className="small">{msg}</div>}

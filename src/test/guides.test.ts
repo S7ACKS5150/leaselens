@@ -69,7 +69,7 @@ describe("markdown guide generator", () => {
     expect(html).toContain('name="viewport"');
     expect(html).toContain("<h1>New York Security Deposit Guide</h1>");
     expect(html).toContain('"@type":"FAQPage"');
-    expect(html).toContain('href="/new">Start your free first move-in inspection</a>');
+    expect(html).toContain('href="/new?src=guide-new-york">Start your free first move-in inspection</a>');
     expect(html).toContain('href="/security-deposits"');
     expect(html).not.toContain("/src/main.tsx");
   });
@@ -81,13 +81,15 @@ describe("markdown guide generator", () => {
       const f = join(out, "security-deposits", `${g.stateSlug}.html`);
       expect(existsSync(f)).toBe(true);
       const html = readFileSync(f, "utf8");
-      expect(html).toContain('href="/new"');
+      expect(html).toContain(`href="/new?src=guide-${g.stateSlug}"`);
       expect(html).toMatch(/<h1>/);
     }
     const index = readFileSync(join(out, "security-deposits.html"), "utf8");
     for (const g of guides) expect(index).toContain(`href="${g.slug}"`);
     const sitemap = readFileSync(join(out, "sitemap.xml"), "utf8");
-    expect(sitemap.match(/<loc>/g)).toHaveLength(54);
+    expect(index).toContain('href="/pilot"');
+    expect(sitemap.match(/<loc>/g)).toHaveLength(55);
+    expect(sitemap).toContain(`<loc>${SITE_URL}/pilot</loc>`);
     expect(sitemap).toContain(`<loc>${SITE_URL}/security-deposits/district-of-columbia</loc>`);
     expect(sitemap).toBe(renderSitemap(guides));
     expect(readFileSync(join(out, "robots.txt"), "utf8")).toBe(renderRobots());

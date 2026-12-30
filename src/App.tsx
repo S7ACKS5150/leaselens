@@ -10,6 +10,7 @@ import { JoinPage } from "./pages/JoinPage";
 import { StatesPage } from "./pages/StatesPage";
 import { StateDetailPage } from "./pages/StateDetailPage";
 import { PricingPage } from "./pages/PricingPage";
+import { PilotPage } from "./pages/PilotPage";
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route path="new" element={<SetupPage />} />
+        <Route path="pilot" element={<PilotPage />} />
         <Route path="t/:id" element={<TurnoverPage />} />
         <Route path="t/:id/room/:roomId" element={<RoomPage />} />
         <Route path="t/:id/compare" element={<ComparePage />} />

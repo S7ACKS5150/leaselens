@@ -102,3 +102,17 @@ describe("Stripe return handling", () => {
     expect(UPGRADE_MESSAGE).toBe("Payment received — thank you for upgrading LeaseLens!");
   });
 });
+
+describe("checkout client_reference_id helper", () => {
+  it("appends sanitized client_reference_id to Stripe Payment Links", async () => {
+    const { buildCheckoutUrl, sanitizeClientReferenceId } = await import("../lib/billing");
+    expect(sanitizeClientReferenceId("org_PMC-1234ABCD")).toBe("org_PMC-1234ABCD");
+    expect(sanitizeClientReferenceId("bad chars!@# $%")).toBe("badchars");
+    expect(sanitizeClientReferenceId("")).toBeNull();
+    const url = buildCheckoutUrl("https://buy.stripe.com/00wbIU7CddcP8xjdUfbQY03", "org_PMC-1234ABCD");
+    expect(url).toBe("https://buy.stripe.com/00wbIU7CddcP8xjdUfbQY03?client_reference_id=org_PMC-1234ABCD");
+    expect(buildCheckoutUrl("https://buy.stripe.com/00wbIU7CddcP8xjdUfbQY03", null)).toBe(
+      "https://buy.stripe.com/00wbIU7CddcP8xjdUfbQY03",
+    );
+  });
+});

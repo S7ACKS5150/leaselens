@@ -183,3 +183,25 @@ function safeStorage(): StorageLike | undefined {
     return undefined;
   }
 }
+
+/**
+ * Append Stripe's documented `client_reference_id` query parameter to a Payment Link URL.
+ * Stripe accepts alphanumeric characters, dashes, and underscores up to 200 characters.
+ */
+export function sanitizeClientReferenceId(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 200);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+export function buildCheckoutUrl(baseUrl: string, clientReferenceId?: string | null): string {
+  const ref = sanitizeClientReferenceId(clientReferenceId);
+  if (!ref) return baseUrl;
+  try {
+    const u = new URL(baseUrl);
+    u.searchParams.set("client_reference_id", ref);
+    return u.toString();
+  } catch {
+    return baseUrl;
+  }
+}

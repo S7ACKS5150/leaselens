@@ -1,20 +1,38 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRole } from "../components/roleContext";
 import { DEFAULT_ROOMS, type Room, type Turnover, type TurnoverKind } from "../types";
 import { inviteCode, nowUtc, uuid } from "../lib/ids";
-import { listTurnovers, saveTurnover } from "../lib/storage";
-import { STATE_DEPOSIT_RULES } from "../data/stateDepositRules";
-import { useEffect } from "react";
+import { getTurnover, listTurnovers, saveTurnover } from "../lib/storage";
+import { STATE_DEPOSIT_RULES, stateSlug } from "../data/stateDepositRules";
+import { trackEvent } from "../lib/analytics";
+import { PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
+import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
 
 export function SetupPage() {
   const { role } = useRole();
   const navigate = useNavigate();
-  const [kind, setKind] = useState<TurnoverKind>("move-in");
+  const [params] = useSearchParams();
+
+  const srcParam = (params.get("src") ?? "").trim().toLowerCase();
+  const isFromGuide = srcParam.startsWith("guide-");
+  const kindParam = params.get("kind");
+  const fromParam = (params.get("from") ?? "").trim();
+
+  const guideStateCode = (() => {
+    if (!isFromGuide) return "";
+    const slug = srcParam.slice("guide-".length);
+    const match = STATE_DEPOSIT_RULES.find((s) => stateSlug(s) === slug);
+    return match?.code ?? "";
+  })();
+
+  const [kind, setKind] = useState<TurnoverKind>(() =>
+    kindParam === "move-out" ? "move-out" : "move-in",
+  );
   const [f, setF] = useState({
     propertyAddress: "",
     unit: "",
-    stateCode: "",
+    stateCode: guideStateCode,
     leaseStart: "",
     leaseEnd: "",
     landlordName: "",
@@ -22,15 +40,50 @@ export function SetupPage() {
     tenantName: "",
     tenantEmail: "",
   });
-  const [linkedMoveInId, setLinkedMoveInId] = useState<string>("");
+  const [linkedMoveInId, setLinkedMoveInId] = useState<string>(fromParam);
   const [moveIns, setMoveIns] = useState<Turnover[]>([]);
   const [customRooms, setCustomRooms] = useState<string[]>([]);
   const [newRoom, setNewRoom] = useState("");
   const [error, setError] = useState("");
+  const [pilot, setPilot] = useState<PilotOrg | null>(() => readPilotOrg());
 
   useEffect(() => {
-    listTurnovers().then((all) => setMoveIns(all.filter((t) => t.kind === "move-in")));
+    const syncPilot = () => setPilot(readPilotOrg());
+    window.addEventListener(PILOT_CHANGED_EVENT, syncPilot);
+    const cur = readPilotOrg();
+    if (cur) void refreshPilotOrg(cur.orgCode).then((fresh) => fresh && setPilot(fresh));
+    return () => window.removeEventListener(PILOT_CHANGED_EVENT, syncPilot);
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    listTurnovers().then(async (all) => {
+      if (!alive) return;
+      const mis = all.filter((t) => t.kind === "move-in");
+      setMoveIns(mis);
+      if (fromParam) {
+        const target = mis.find((m) => m.id === fromParam) ?? (await getTurnover(fromParam));
+        if (alive && target) {
+          setKind("move-out");
+          setLinkedMoveInId(target.id);
+          setF({
+            propertyAddress: target.propertyAddress,
+            unit: target.unit,
+            stateCode: target.stateCode,
+            leaseStart: target.leaseStart,
+            leaseEnd: target.leaseEnd,
+            landlordName: target.landlordName,
+            landlordEmail: target.landlordEmail,
+            tenantName: target.tenantName,
+            tenantEmail: target.tenantEmail,
+          });
+        }
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [fromParam]);
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setF({ ...f, [k]: e.target.value });
@@ -46,8 +99,13 @@ export function SetupPage() {
     setNewRoom("");
   };
 
+  const pilotExhausted = Boolean(pilot && pilot.freeTurnoversRemaining <= 0);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pilotExhausted) {
+      return setError("All 10 free pilot turnovers are used. Upgrade to the Portfolio Plan to create more turnovers.");
+    }
     if (!f.propertyAddress.trim()) return setError("Property address is required.");
     if (!f.landlordName.trim() || !f.tenantName.trim()) return setError("Landlord/PMC and tenant names are required.");
     const linked = kind === "move-out" && linkedMoveInId ? moveIns.find((m) => m.id === linkedMoveInId) : undefined;
@@ -70,6 +128,8 @@ export function SetupPage() {
       ...f,
       propertyAddress: f.propertyAddress.trim(),
       linkedMoveInId: linked ? linked.id : null,
+      orgCode: pilot && pilot.freeTurnoversRemaining > 0 ? pilot.orgCode : null,
+      participants: [{ role, acceptedAtUtc: now }],
       rooms,
       signatures: [],
       seal: null,
@@ -77,6 +137,14 @@ export function SetupPage() {
       updatedAtUtc: now,
     };
     await saveTurnover(t);
+    void trackEvent("turnover_created", {
+      turnoverId: t.id,
+      props: {
+        kind: t.kind,
+        role,
+        ...(srcParam ? { source: srcParam } : {}),
+      },
+    });
     navigate(`/t/${t.id}`);
   };
 
@@ -103,6 +171,40 @@ export function SetupPage() {
       <h1>New turnover</h1>
       <p className="muted small">Creating as {role === "tenant" ? "Renter" : "Landlord / PMC"}.</p>
 
+      {isFromGuide && (
+        <div className="card small">
+          <strong>Quick move-in setup</strong>
+          <p className="muted">
+            Move-in is preselected. Only property address and both names are required — every other field is optional.
+          </p>
+        </div>
+      )}
+
+      {pilot && (
+        <div className="card pilot-bar stack small">
+          <div className="row between">
+            <strong>{pilot.companyName} · PMC Pilot</strong>
+            <span className={`badge ${pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
+              {pilotCounterLabel(pilot)}
+            </span>
+          </div>
+          {pilotExhausted && (
+            <div className="stack">
+              <span className="muted">
+                All 10 free pilot turnovers are used. Turnovers already underway are not blocked.
+              </span>
+              <a
+                href={buildCheckoutUrl(paymentLinks().portfolio, `org_${pilot.orgCode}`)}
+                className="btn primary block"
+                rel="noopener"
+              >
+                Upgrade — Portfolio Plan ($3.22/unit/month)
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="segmented" role="group" aria-label="Turnover type">
         <button type="button" className={kind === "move-in" ? "active" : ""} onClick={() => setKind("move-in")}>
           Move-In
@@ -114,7 +216,7 @@ export function SetupPage() {
 
       {kind === "move-out" && (
         <label className="field">
-          Link move-in report (for side-by-side comparison)
+          Link move-in report <span className="opt">(optional, for side-by-side comparison)</span>
           <select value={linkedMoveInId} onChange={(e) => pickLinked(e.target.value)}>
             <option value="">— None on this device —</option>
             {moveIns.map((m) => (
@@ -132,11 +234,11 @@ export function SetupPage() {
       </label>
       <div className="grid2">
         <label className="field">
-          Unit
+          Unit <span className="opt">(optional)</span>
           <input value={f.unit} onChange={set("unit")} placeholder="4B" />
         </label>
         <label className="field">
-          State
+          State <span className="opt">(optional)</span>
           <select value={f.stateCode} onChange={set("stateCode")}>
             <option value="">—</option>
             {STATE_DEPOSIT_RULES.map((s) => (
@@ -149,11 +251,11 @@ export function SetupPage() {
       </div>
       <div className="grid2">
         <label className="field">
-          Lease start
+          Lease start <span className="opt">(optional)</span>
           <input type="date" value={f.leaseStart} onChange={set("leaseStart")} />
         </label>
         <label className="field">
-          Lease end
+          Lease end <span className="opt">(optional)</span>
           <input type="date" value={f.leaseEnd} onChange={set("leaseEnd")} />
         </label>
       </div>
@@ -162,7 +264,7 @@ export function SetupPage() {
         <input value={f.landlordName} onChange={set("landlordName")} autoComplete="off" />
       </label>
       <label className="field">
-        Landlord / PMC email
+        Landlord / PMC email <span className="opt">(optional)</span>
         <input type="email" inputMode="email" value={f.landlordEmail} onChange={set("landlordEmail")} />
       </label>
       <label className="field">
@@ -170,12 +272,14 @@ export function SetupPage() {
         <input value={f.tenantName} onChange={set("tenantName")} autoComplete="off" />
       </label>
       <label className="field">
-        Tenant email
+        Tenant email <span className="opt">(optional)</span>
         <input type="email" inputMode="email" value={f.tenantEmail} onChange={set("tenantEmail")} />
       </label>
 
       <div className="card stack">
-        <strong>Rooms</strong>
+        <strong>
+          Rooms <span className="opt">(optional to customize)</span>
+        </strong>
         <div className="chips">
           {(linkedMoveInId ? moveIns.find((m) => m.id === linkedMoveInId)?.rooms.map((r) => r.name) ?? DEFAULT_ROOMS : DEFAULT_ROOMS).map((r) => (
             <span key={r} className="chip">
@@ -200,9 +304,14 @@ export function SetupPage() {
       </div>
 
       {error && <p className="error">{error}</p>}
-      <button className="btn primary block" type="submit">
+      <button className="btn primary block" type="submit" disabled={pilotExhausted}>
         Create & get invite link
       </button>
+      {pilotExhausted && (
+        <p className="muted small">
+          Already have an inspection in progress? <Link to="/">Open your turnovers</Link> — nothing in progress is locked.
+        </p>
+      )}
     </form>
   );
 }

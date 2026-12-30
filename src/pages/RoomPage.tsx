@@ -1,3 +1,4 @@
+import { trackEvent } from "../lib/analytics";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTurnover } from "../lib/useTurnover";
@@ -55,6 +56,9 @@ export function RoomPage() {
       const r = d.rooms.find((x) => x.id === roomId);
       if (r && !d.seal) r.photos.push(...added);
     });
+    if (added.length > 0) {
+      void trackEvent("photos_added", { turnoverId: t.id, props: { count: added.length } });
+    }
     setNotes("");
     setStatus(added.length ? `Saved ${added.length} photo${added.length === 1 ? "" : "s"} with SHA-256` : "");
     if (cameraRef.current) cameraRef.current.value = "";

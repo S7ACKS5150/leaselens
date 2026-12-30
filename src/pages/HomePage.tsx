@@ -6,10 +6,12 @@ import { kindLabel } from "../types";
 import { formatUtc } from "../lib/ids";
 import { useRole } from "../components/roleContext";
 import { isSupabaseConfigured } from "../lib/supabase";
-import { readStoredPlan } from "../lib/billing";
+import { buildCheckoutUrl, paymentLinks, readStoredPlan } from "../lib/billing";
+import { PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
 
 export function HomePage() {
   const [items, setItems] = useState<Turnover[] | null>(null);
+  const [pilot, setPilot] = useState<PilotOrg | null>(() => readPilotOrg());
   const { role } = useRole();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -18,6 +20,11 @@ export function HomePage() {
   const refresh = () => listTurnovers().then(setItems);
   useEffect(() => {
     refresh();
+    const syncPilot = () => setPilot(readPilotOrg());
+    window.addEventListener(PILOT_CHANGED_EVENT, syncPilot);
+    const cur = readPilotOrg();
+    if (cur) void refreshPilotOrg(cur.orgCode).then((f) => f && setPilot(f));
+    return () => window.removeEventListener(PILOT_CHANGED_EVENT, syncPilot);
   }, []);
 
   const onImport = async (f: File | undefined) => {
@@ -46,6 +53,41 @@ export function HomePage() {
           + New turnover
         </Link>
       </section>
+
+      {pilot ? (
+        <section className="card pilot-bar stack small">
+          <div className="row between">
+            <strong>{pilot.companyName} · PMC Pilot</strong>
+            <span className={`badge ${pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
+              {pilotCounterLabel(pilot)}
+            </span>
+          </div>
+          {pilot.freeTurnoversRemaining === 0 ? (
+            <div className="row between">
+              <span className="muted">Free pilot used — existing turnovers stay unlocked.</span>
+              <a
+                href={buildCheckoutUrl(paymentLinks().portfolio, `org_${pilot.orgCode}`)}
+                className="link"
+                rel="noopener"
+              >
+                Portfolio Plan ($3.22/unit/mo) →
+              </a>
+            </div>
+          ) : (
+            <div className="row between">
+              <span className="muted">Org code {pilot.orgCode}</span>
+              <Link to="/pilot" className="link">
+                Pilot details →
+              </Link>
+            </div>
+          )}
+        </section>
+      ) : (
+        <Link to="/pilot" className="upgrade-cta small">
+          <span>Manage multiple rentals? Try 10 unit turnovers free (PMC Pilot)</span>
+          <strong>Start pilot →</strong>
+        </Link>
+      )}
 
       {!readStoredPlan() && (
         <Link to="/pricing" className="upgrade-cta small">

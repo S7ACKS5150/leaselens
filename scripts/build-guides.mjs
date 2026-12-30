@@ -266,13 +266,13 @@ function layout({ title, description, canonical, bodyHtml, jsonLd, ogType }) {
     <div class="page">
       <header class="topbar">
         <a class="brand" href="/" aria-label="LeaseLens home"><img src="/icon-192.png" alt="" width="28" height="28" /><span>LeaseLens</span></a>
-        <nav class="topnav" aria-label="Site"><a href="/security-deposits">State guides</a><a href="/pricing">Pricing</a></nav>
+        <nav class="topnav" aria-label="Site"><a href="/security-deposits">State guides</a><a href="/pilot">PMC Pilot</a><a href="/pricing">Pricing</a></nav>
       </header>
       <main class="content">
 ${bodyHtml}
       </main>
       <footer class="site">
-        <a href="/">LeaseLens app</a><a href="/security-deposits">All state guides</a><a href="${MOVE_IN_PATH}">Free move-in inspection</a><a href="/pricing">Pricing</a>
+        <a href="/">LeaseLens app</a><a href="/security-deposits">All state guides</a><a href="${MOVE_IN_PATH}">Free move-in inspection</a><a href="/pilot">PMC 10-turnover pilot</a><a href="/pricing">Pricing</a>
         <p>LeaseLens never holds, touches, or deducts from security deposits. Guides are general information, not legal advice.</p>
       </footer>
     </div>
@@ -281,12 +281,13 @@ ${bodyHtml}
 `;
 }
 
-function ctaBlock(stateName) {
+function ctaBlock(stateName, sourceTag) {
+  const href = sourceTag ? `${MOVE_IN_PATH}?src=${encodeURIComponent(sourceTag)}` : MOVE_IN_PATH;
   return `<section class="card cta hero">
   <h2>Document your ${escapeHtml(stateName)} rental for free</h2>
   <p>Take guided, timestamped, GPS-tagged move-in photos, have both sides sign, and keep a tamper-evident record for move-out.</p>
-  <a class="btn primary block" href="${MOVE_IN_PATH}">Start your free first move-in inspection</a>
-  <p class="small muted">No card required. <a href="/pricing">See pricing</a> for other options.</p>
+  <a class="btn primary block" href="${href}">Start your free first move-in inspection</a>
+  <p class="small muted">No card required. Manage multiple units? <a href="/pilot">Try 10 turnovers free</a> or <a href="/pricing">see pricing</a>.</p>
 </section>`;
 }
 
@@ -309,7 +310,7 @@ export function renderGuidePage(guide, allGuides) {
 <article class="guide">
 ${html}
 </article>
-${ctaBlock(stateName)}
+${ctaBlock(stateName, "guide-" + guide.stateSlug)}
 <section class="card">
   <h2>More state security deposit guides</h2>
   <div class="related">${related.map((g) => `<a href="${g.slug}">${escapeHtml(stateNameFromSlug(g.stateSlug))}</a>`).join("")}<a href="/security-deposits">All 50 states + DC</a></div>
@@ -358,7 +359,7 @@ export function renderIndexPage(guides) {
 <ul class="guide-grid">
 ${guides.map((g) => `  <li><a href="${g.slug}"><strong>${escapeHtml(stateNameFromSlug(g.stateSlug))}</strong><br /><span class="small muted">${escapeHtml(g.description)}</span></a></li>`).join("\n")}
 </ul>
-${ctaBlock("rental")}`;
+${ctaBlock("rental", "guide-index")}`;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -371,7 +372,7 @@ ${ctaBlock("rental")}`;
 }
 
 export function renderSitemap(guides) {
-  const urls = ["/", "/pricing", "/security-deposits", ...guides.map((g) => g.slug)];
+  const urls = ["/", "/pricing", "/pilot", "/security-deposits", ...guides.map((g) => g.slug)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${SITE_URL}${u}</loc></url>`).join("\n")}

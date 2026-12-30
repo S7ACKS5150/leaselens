@@ -62,6 +62,11 @@ export interface Seal {
   sealedAtUtc: string;
 }
 
+export interface ParticipantRecord {
+  role: Role;
+  acceptedAtUtc: string;
+}
+
 export interface Turnover {
   id: string;
   /** Short shareable invite code */
@@ -79,6 +84,12 @@ export interface Turnover {
   tenantEmail: string;
   /** For move-out: the linked move-in turnover id */
   linkedMoveInId: string | null;
+  /** Optional PMC pilot org code when created under a pilot organization */
+  orgCode?: string | null;
+  /** Recorded participants who created or accepted the invite */
+  participants?: ParticipantRecord[];
+  /** True on the device that joined this turnover via an invite link/code */
+  joinedViaInvite?: boolean;
   rooms: Room[];
   signatures: SignatureRecord[];
   seal: Seal | null;

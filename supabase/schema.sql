@@ -468,3 +468,400 @@ drop policy if exists "ll evidence no overwrite" on storage.objects;
 create policy "ll evidence no overwrite" on storage.objects for update to anon, authenticated
   using (bucket_id = 'leaselens-evidence' and false)
   with check (bucket_id = 'leaselens-evidence' and false);
+
+-- =============================================================================
+-- Phase 1 retention & PMC pilot
+-- =============================================================================
+-- Phase 1 retention & PMC pilot migration
+-- 1. Anonymous funnel events table + rate-limited RPC + non-anon reporting view
+create table if not exists public.events (
+  id bigint generated always as identity primary key,
+  device_id text not null check (char_length(device_id) between 8 and 64 and device_id ~ '^[a-zA-Z0-9_-]+$'),
+  event_name text not null check (event_name in (
+    'turnover_created',
+    'photos_added',
+    'invite_shared',
+    'invite_accepted',
+    'sealed',
+    'pdf_downloaded',
+    'pricing_viewed',
+    'checkout_returned',
+    'pilot_signup',
+    'guide_cta_clicked',
+    'footer_link_opened'
+  )),
+  turnover_id uuid,
+  props jsonb not null default '{}'::jsonb check (jsonb_typeof(props) = 'object' and pg_column_size(props) <= 1024),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists events_device_created_idx on public.events (device_id, created_at desc);
+create index if not exists events_created_event_idx on public.events (created_at desc, event_name);
+
+alter table public.events enable row level security;
+
+create or replace function public.ll_track_event(
+  p_device_id text,
+  p_event_name text,
+  p_turnover_id uuid default null,
+  p_props jsonb default '{}'::jsonb
+)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  v_device text := trim(coalesce(p_device_id, ''));
+  v_event text := trim(coalesce(p_event_name, ''));
+  v_props jsonb := '{}'::jsonb;
+  v_recent int;
+  v_daily int;
+begin
+  if char_length(v_device) < 8 or char_length(v_device) > 64 or v_device !~ '^[a-zA-Z0-9_-]+$' then
+    return false;
+  end if;
+
+  if v_event not in (
+    'turnover_created',
+    'photos_added',
+    'invite_shared',
+    'invite_accepted',
+    'sealed',
+    'pdf_downloaded',
+    'pricing_viewed',
+    'checkout_returned',
+    'pilot_signup',
+    'guide_cta_clicked',
+    'footer_link_opened'
+  ) then
+    return false;
+  end if;
+
+  select count(*) into v_recent
+  from public.events
+  where device_id = v_device
+    and created_at >= now() - interval '1 minute';
+  if v_recent >= 60 then
+    return false;
+  end if;
+
+  select count(*) into v_daily
+  from public.events
+  where device_id = v_device
+    and created_at >= now() - interval '24 hours';
+  if v_daily >= 500 then
+    return false;
+  end if;
+
+  if p_props is not null and jsonb_typeof(p_props) = 'object' and pg_column_size(p_props) <= 512 then
+    v_props := p_props - 'email' - 'name' - 'address' - 'phone' - 'ip' - 'ip_address';
+  end if;
+
+  insert into public.events (device_id, event_name, turnover_id, props)
+  values (v_device, v_event, p_turnover_id, v_props);
+  return true;
+end;
+$$;
+
+create or replace view public.ll_funnel_daily
+with (security_invoker = true) as
+select
+  (created_at at time zone 'UTC')::date as day_utc,
+  event_name,
+  count(*)::bigint as event_count,
+  count(distinct device_id)::bigint as unique_devices
+from public.events
+group by 1, 2
+order by 1 desc, 2 asc;
+
+revoke all on public.ll_funnel_daily from public, anon, authenticated;
+
+-- 2. PMC 10-turnover pilot columns & RPCs
+alter table public.organizations add column if not exists org_code text unique;
+alter table public.organizations add column if not exists units_managed int check (units_managed is null or (units_managed >= 1 and units_managed <= 100000));
+
+create or replace function public.ll_pilot_signup(
+  p_company_name text,
+  p_units_managed int,
+  p_work_email text default null
+)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_name text := trim(coalesce(p_company_name, ''));
+  v_email text := nullif(trim(coalesce(p_work_email, '')), '');
+  v_code text;
+  v_org public.organizations%rowtype;
+  v_tries int := 0;
+begin
+  if char_length(v_name) < 2 or char_length(v_name) > 120 then
+    raise exception 'Company name must be between 2 and 120 characters' using errcode = '22023';
+  end if;
+  if p_units_managed is null or p_units_managed < 1 or p_units_managed > 100000 then
+    raise exception 'Units managed must be between 1 and 100000' using errcode = '22023';
+  end if;
+  if v_email is not null and (char_length(v_email) > 254 or position('@' in v_email) < 2) then
+    raise exception 'Work email looks invalid' using errcode = '22023';
+  end if;
+
+  loop
+    v_tries := v_tries + 1;
+    v_code := 'PMC-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+    exit when not exists (select 1 from public.organizations where org_code = v_code);
+    if v_tries > 10 then
+      raise exception 'Could not generate unique org code';
+    end if;
+  end loop;
+
+  insert into public.organizations (name, units_managed, billing_email, org_code, free_turnovers_remaining)
+  values (v_name, p_units_managed, v_email, v_code, 10)
+  returning * into v_org;
+
+  return jsonb_build_object(
+    'org_id', v_org.id,
+    'org_code', v_org.org_code,
+    'company_name', v_org.name,
+    'units_managed', v_org.units_managed,
+    'free_turnovers_remaining', v_org.free_turnovers_remaining,
+    'total_free_turnovers', 10
+  );
+end;
+$$;
+
+create or replace function public.ll_get_pilot_org(p_org_code text)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'org_code', o.org_code,
+    'company_name', o.name,
+    'units_managed', o.units_managed,
+    'free_turnovers_remaining', o.free_turnovers_remaining,
+    'total_free_turnovers', 10
+  )
+  from public.organizations o
+  where o.org_code = upper(trim(coalesce(p_org_code, '')));
+$$;
+
+-- 3. Invite loop: participant acceptance tracking
+alter table public.turnover_participants add column if not exists accepted_at timestamptz not null default now();
+
+create or replace function public.ll_snapshot_turnover(t_id uuid)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'turnover', jsonb_build_object(
+      'id', t.id,
+      'invite_code', t.invite_code,
+      'kind', t.kind,
+      'created_by_role', t.created_by_role,
+      'property_address', t.property_address,
+      'unit', t.unit,
+      'state_code', t.state_code,
+      'lease_start', t.lease_start,
+      'lease_end', t.lease_end,
+      'landlord_name', t.landlord_name,
+      'landlord_email', t.landlord_email,
+      'tenant_name', t.tenant_name,
+      'tenant_email', t.tenant_email,
+      'linked_move_in_id', t.linked_move_in_id,
+      'sealed_at', t.sealed_at,
+      'report_sha256', t.report_sha256,
+      'created_at', t.created_at,
+      'updated_at', t.updated_at,
+      'client_updated_at', t.client_updated_at,
+      'org_code', o.org_code,
+      'org_free_remaining', o.free_turnovers_remaining
+    ),
+    'rooms', coalesce((
+      select jsonb_agg(jsonb_build_object('id', r.id, 'name', r.name, 'custom', r.custom, 'sort_order', r.sort_order)
+                       order by r.sort_order, r.name)
+      from public.rooms r where r.turnover_id = t.id), '[]'::jsonb),
+    'photos', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', p.id, 'room_id', p.room_id, 'storage_path', p.storage_path, 'sha256', p.sha256,
+        'stored_sha256', p.stored_sha256, 'original_file_name', p.original_file_name,
+        'original_bytes', p.original_bytes, 'width', p.width, 'height', p.height,
+        'captured_at', p.captured_at, 'gps_lat', p.gps_lat, 'gps_lng', p.gps_lng,
+        'gps_accuracy_m', p.gps_accuracy_m, 'condition', p.condition, 'notes', p.notes,
+        'captured_by', p.captured_by) order by p.captured_at, p.id)
+      from public.evidence_photos p where p.turnover_id = t.id), '[]'::jsonb),
+    'signatures', coalesce((
+      select jsonb_agg(jsonb_build_object('party', s.party, 'signer_name', s.signer_name,
+        'storage_path', s.storage_path, 'sha256', s.sha256, 'signed_at', s.signed_at) order by s.party)
+      from public.signatures s where s.turnover_id = t.id), '[]'::jsonb),
+    'participants', coalesce((
+      select jsonb_agg(jsonb_build_object('role', pt.party, 'accepted_at', pt.accepted_at) order by pt.accepted_at, pt.party)
+      from public.turnover_participants pt where pt.turnover_id = t.id), '[]'::jsonb)
+  )
+  from public.turnovers t
+  left join public.organizations o on o.id = t.organization_id
+  where t.id = t_id;
+$$;
+
+create or replace function public.ll_accept_invite(p_invite text, p_role text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_inv text := upper(trim(coalesce(p_invite, '')));
+  v_t public.turnovers%rowtype;
+  v_party text;
+begin
+  select * into v_t from public.turnovers where invite_code = v_inv;
+  if not found then
+    return null;
+  end if;
+
+  if p_role in ('landlord', 'tenant') then
+    v_party := p_role;
+  elsif v_t.created_by_role = 'landlord' then
+    v_party := 'tenant';
+  else
+    v_party := 'landlord';
+  end if;
+
+  insert into public.turnover_participants (turnover_id, party, accepted_at)
+  values (v_t.id, v_party, now())
+  on conflict (turnover_id, party) do nothing;
+
+  return public.ll_snapshot_turnover(v_t.id);
+end;
+$$;
+
+-- Update ll_push_turnover to enforce PMC free turnover quota on new turnovers and record creator participant
+create or replace function public.ll_push_turnover(p_invite text, p_payload jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_inv text := upper(trim(coalesce(p_invite, '')));
+  m jsonb := p_payload -> 'turnover';
+  v_id uuid;
+  existing public.turnovers%rowtype;
+  v_org_code text := nullif(upper(trim(coalesce(m ->> 'org_code', ''))), '');
+  v_org public.organizations%rowtype;
+  v_org_id uuid := null;
+  r jsonb;
+  s jsonb;
+  v_seal jsonb := p_payload -> 'seal';
+  v_both boolean;
+begin
+  if m is null then raise exception 'payload.turnover is required'; end if;
+  v_id := (m ->> 'id')::uuid;
+  if v_inv = '' or v_inv <> upper(coalesce(m ->> 'invite_code', '')) then
+    raise exception 'Invite code mismatch' using errcode = '42501';
+  end if;
+
+  select * into existing from public.turnovers where id = v_id for update;
+
+  if found and existing.invite_code <> v_inv then
+    raise exception 'Invite code mismatch' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.turnovers where invite_code = v_inv and id <> v_id) then
+    raise exception 'Invite code already used by another turnover' using errcode = '23505';
+  end if;
+
+  if not found then
+    if v_org_code is not null then
+      select * into v_org from public.organizations where org_code = v_org_code for update;
+      if found then
+        if v_org.free_turnovers_remaining <= 0 then
+          raise exception 'ORG_PILOT_EXHAUSTED' using errcode = 'P0001';
+        end if;
+        update public.organizations
+        set free_turnovers_remaining = free_turnovers_remaining - 1
+        where id = v_org.id;
+        v_org_id := v_org.id;
+      end if;
+    end if;
+
+    insert into public.turnovers (id, organization_id, invite_code, kind, created_by_role, property_address, unit, state_code,
+      lease_start, lease_end, landlord_name, landlord_email, tenant_name, tenant_email, linked_move_in_id,
+      client_updated_at, created_at)
+    values (v_id, v_org_id, v_inv, m ->> 'kind', coalesce(m ->> 'created_by_role', 'landlord'), m ->> 'property_address',
+      nullif(m ->> 'unit', ''), nullif(m ->> 'state_code', ''),
+      nullif(m ->> 'lease_start', '')::date, nullif(m ->> 'lease_end', '')::date,
+      m ->> 'landlord_name', nullif(m ->> 'landlord_email', ''), m ->> 'tenant_name', nullif(m ->> 'tenant_email', ''),
+      nullif(m ->> 'linked_move_in_id', '')::uuid,
+      nullif(m ->> 'updated_at', '')::timestamptz, coalesce(nullif(m ->> 'created_at', '')::timestamptz, now()));
+
+    insert into public.turnover_participants (turnover_id, party, accepted_at)
+    values (v_id, coalesce(m ->> 'created_by_role', 'landlord'), now())
+    on conflict (turnover_id, party) do nothing;
+  elsif existing.sealed_at is null then
+    if existing.client_updated_at is null
+       or nullif(m ->> 'updated_at', '')::timestamptz is null
+       or nullif(m ->> 'updated_at', '')::timestamptz >= existing.client_updated_at then
+      update public.turnovers set
+        property_address = coalesce(m ->> 'property_address', property_address),
+        unit = nullif(m ->> 'unit', ''),
+        state_code = nullif(m ->> 'state_code', ''),
+        lease_start = nullif(m ->> 'lease_start', '')::date,
+        lease_end = nullif(m ->> 'lease_end', '')::date,
+        landlord_name = coalesce(m ->> 'landlord_name', landlord_name),
+        landlord_email = nullif(m ->> 'landlord_email', ''),
+        tenant_name = coalesce(m ->> 'tenant_name', tenant_name),
+        tenant_email = nullif(m ->> 'tenant_email', ''),
+        linked_move_in_id = coalesce(nullif(m ->> 'linked_move_in_id', '')::uuid, linked_move_in_id),
+        client_updated_at = nullif(m ->> 'updated_at', '')::timestamptz,
+        updated_at = now()
+      where id = v_id;
+    end if;
+  end if;
+
+  if existing.sealed_at is null then
+    for r in select * from jsonb_array_elements(coalesce(p_payload -> 'rooms', '[]'::jsonb)) loop
+      insert into public.rooms (id, turnover_id, name, custom, sort_order)
+      values ((r ->> 'id')::uuid, v_id, r ->> 'name', coalesce((r ->> 'custom')::boolean, false),
+              coalesce((r ->> 'sort_order')::int, 0))
+      on conflict (turnover_id, name) do nothing;
+    end loop;
+
+    for r in select * from jsonb_array_elements(coalesce(p_payload -> 'photos', '[]'::jsonb)) loop
+      insert into public.evidence_photos (
+        id, room_id, turnover_id, storage_path, sha256, stored_sha256, original_file_name, original_bytes,
+        width, height, captured_at, gps_lat, gps_lng, gps_accuracy_m, condition, notes, captured_by)
+      select
+        (r ->> 'id')::uuid,
+        coalesce((select id from public.rooms where id = (r ->> 'room_id')::uuid and turnover_id = v_id),
+                 (select id from public.rooms where turnover_id = v_id and name = r ->> 'room_name' limit 1)),
+        v_id, r ->> 'storage_path', r ->> 'sha256', nullif(r ->> 'stored_sha256', ''),
+        r ->> 'original_file_name', nullif(r ->> 'original_bytes', '')::bigint,
+        nullif(r ->> 'width', '')::int, nullif(r ->> 'height', '')::int,
+        (r ->> 'captured_at')::timestamptz,
+        nullif(r ->> 'gps_lat', '')::double precision, nullif(r ->> 'gps_lng', '')::double precision,
+        nullif(r ->> 'gps_accuracy_m', '')::real,
+        r ->> 'condition', nullif(r ->> 'notes', ''), r ->> 'captured_by'
+      where exists (select 1 from public.rooms where turnover_id = v_id
+                    and (id = (r ->> 'room_id')::uuid or name = r ->> 'room_name'))
+      on conflict (id) do nothing;
+    end loop;
+
+    for s in select * from jsonb_array_elements(coalesce(p_payload -> 'signatures', '[]'::jsonb)) loop
+      insert into public.signatures (turnover_id, party, signer_name, storage_path, sha256, signed_at)
+      values (v_id, s ->> 'party', s ->> 'signer_name', s ->> 'storage_path', s ->> 'sha256',
+              coalesce((s ->> 'signed_at')::timestamptz, now()))
+      on conflict (turnover_id, party) do nothing;
+    end loop;
+
+    if v_seal is not null and v_seal <> 'null'::jsonb and (v_seal ->> 'report_sha256') is not null then
+      select (exists (select 1 from public.signatures where turnover_id = v_id and party = 'tenant')
+          and exists (select 1 from public.signatures where turnover_id = v_id and party = 'landlord'))
+      into v_both;
+      if v_both then
+        update public.turnovers
+        set sealed_at = coalesce((v_seal ->> 'sealed_at')::timestamptz, now()),
+            report_sha256 = v_seal ->> 'report_sha256',
+            updated_at = now()
+        where id = v_id and sealed_at is null;
+      end if;
+    end if;
+  end if;
+
+  return public.ll_snapshot_turnover(v_id);
+end;
+$$;
+
+-- Hardened grants: revoke internal helpers, grant only public RPCs
+revoke all on function public.ll_snapshot_turnover(uuid) from public, anon, authenticated;
+revoke all on function public.ll_track_event(text, text, uuid, jsonb) from public;
+revoke all on function public.ll_pilot_signup(text, int, text) from public;
+revoke all on function public.ll_get_pilot_org(text) from public;
+revoke all on function public.ll_accept_invite(text, text) from public;
+revoke all on function public.ll_push_turnover(text, jsonb) from public;
+
+grant execute on function public.ll_track_event(text, text, uuid, jsonb) to anon, authenticated;
+grant execute on function public.ll_pilot_signup(text, int, text) to anon, authenticated;
+grant execute on function public.ll_get_pilot_org(text) to anon, authenticated;
+grant execute on function public.ll_accept_invite(text, text) to anon, authenticated;
+grant execute on function public.ll_push_turnover(text, jsonb) to anon, authenticated;

@@ -2,17 +2,20 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useTurnover } from "../lib/useTurnover";
 import { buildInviteLink } from "../lib/invite";
-import { kindLabel } from "../types";
+import { kindLabel, type Role } from "../types";
 import { formatUtc } from "../lib/ids";
 import { exportTurnoverJson, getTurnover } from "../lib/storage";
 import { verifyReportSeal } from "../lib/seal";
 import { SyncBadge } from "../components/SyncBadge";
 import { isCloudConfigured } from "../lib/supabaseSync";
 import { readStoredPlan } from "../lib/billing";
+import { trackEvent } from "../lib/analytics";
+import { useRole } from "../components/roleContext";
 
 export function TurnoverPage() {
   const { id } = useParams();
   const { turnover: t, update } = useTurnover(id);
+  const { role } = useRole();
   const [copied, setCopied] = useState("");
   const [newRoom, setNewRoom] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,8 +32,15 @@ export function TurnoverPage() {
   const link = buildInviteLink(t);
   const locked = t.seal !== null;
   const photos = t.rooms.reduce((n, r) => n + r.photos.length, 0);
+  const otherRole: Role = t.createdBy === "landlord" ? "tenant" : "landlord";
+  const otherJoined =
+    Boolean(t.participants?.some((p) => p.role === otherRole)) ||
+    t.signatures.some((s) => s.role === otherRole) ||
+    t.rooms.some((r) => r.photos.some((p) => p.capturedBy === otherRole));
+  const isInvitedParty = Boolean(t.joinedViaInvite) || role !== t.createdBy;
 
   const share = async () => {
+    void trackEvent("invite_shared", { turnoverId: t.id, props: { kind: t.kind } });
     const text = `LeaseLens ${kindLabel(t.kind)} inspection for ${t.propertyAddress}${t.unit ? " Unit " + t.unit : ""}. Invite code ${t.inviteCode}`;
     try {
       if (navigator.share) {
@@ -73,6 +83,7 @@ export function TurnoverPage() {
       const mi = t.linkedMoveInId ? await getTurnover(t.linkedMoveInId) : null;
       const { downloadConditionReportPdf } = await import("../lib/pdf");
       await downloadConditionReportPdf(t, mi ?? null);
+      void trackEvent("pdf_downloaded", { turnoverId: t.id, props: { kind: t.kind, sealed: locked } });
     } finally {
       setBusy(false);
     }
@@ -104,8 +115,35 @@ export function TurnoverPage() {
 
       <SyncBadge turnoverId={t.id} />
 
+      <section className="card stack small" aria-label="Inspection progress">
+        <strong>Progress checklist</strong>
+        <ul className="checklist">
+          <li className={photos > 0 ? "done" : ""}>
+            <span className="check-mark" aria-hidden>{photos > 0 ? "✓" : "1"}</span>
+            <span>Rooms — {photos > 0 ? `${photos} photo${photos === 1 ? "" : "s"} added` : "Add room photos"}</span>
+          </li>
+          <li className={otherJoined ? "done" : ""}>
+            <span className="check-mark" aria-hidden>{otherJoined ? "✓" : "2"}</span>
+            <span>Invite — {otherJoined ? "Joined" : "Waiting for the other party"}</span>
+          </li>
+          <li className={t.signatures.length >= 2 ? "done" : ""}>
+            <span className="check-mark" aria-hidden>{t.signatures.length >= 2 ? "✓" : "3"}</span>
+            <span>Signatures — {t.signatures.length}/2 signed</span>
+          </li>
+          <li className={locked ? "done" : ""}>
+            <span className="check-mark" aria-hidden>{locked ? "✓" : "4"}</span>
+            <span>Seal — {locked ? "Sealed & locked" : "Lock report after both sign"}</span>
+          </li>
+        </ul>
+      </section>
+
       <div className="card stack">
-        <strong>Invite the other party</strong>
+        <div className="row between">
+          <strong>Invite the other party</strong>
+          <span className={`badge ${otherJoined ? "plan" : "draft"}`}>
+            {otherJoined ? "Joined" : "Waiting for the other party"}
+          </span>
+        </div>
         <div className="code">{t.inviteCode}</div>
         <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
         <div className="row">
@@ -123,6 +161,18 @@ export function TurnoverPage() {
             : "The link carries the turnover details so the other party can join on their phone. Photos stay on the device that captured them; use Export file to hand a full copy (with evidence) to the other party for signing."}
         </div>
       </div>
+
+      {locked && isInvitedParty && (
+        <section className="card stack small">
+          <strong>Start your own free inspection</strong>
+          <p className="muted">
+            Need timestamped move-in or move-out proof for your next lease or unit? Your first move-in inspection is free.
+          </p>
+          <Link to="/new?src=invite" className="btn primary block">
+            Start your own free inspection →
+          </Link>
+        </section>
+      )}
 
       <h2>Rooms</h2>
       <div className="stack">
@@ -164,23 +214,21 @@ export function TurnoverPage() {
           {busy ? "Building PDF…" : `Download ${kindLabel(t.kind)} Condition Report PDF`}
         </button>
         {!readStoredPlan() && (
-          <Link to="/pricing" className="upgrade-cta small">
+          <Link to={`/pricing?turnover=${t.id}`} className="upgrade-cta small">
             <span>Certified reports & cloud archive · flat fee, billed outside deposits</span>
             <strong>Upgrade →</strong>
           </Link>
         )}
-        {t.seal && (
-          <div className="card small stack">
-            <div>
-              <strong>Report seal (SHA-256)</strong>
-            </div>
+        {locked && t.seal && (
+          <div className="card stack small">
+            <strong>Report Seal (SHA-256)</strong>
             <code className="hash">{t.seal.reportSha256}</code>
             <div className="muted">Sealed {formatUtc(t.seal.sealedAtUtc)}</div>
             <button
               className="btn"
-              onClick={async () => setSealCheck((await verifyReportSeal(t)) ? "Seal verified ✔" : "Seal mismatch ✖")}
+              onClick={async () => setSealCheck((await verifyReportSeal(t)) ? "✓ Seal verified — report has not been altered." : "⚠ Seal mismatch!")}
             >
-              Verify seal
+              Verify seal now
             </button>
             {sealCheck && <div>{sealCheck}</div>}
           </div>

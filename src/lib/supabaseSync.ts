@@ -14,7 +14,8 @@
  * signature matches its recorded SHA-256.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { EvidencePhoto, Room, SignatureRecord, SignerRole, Turnover } from "../types";
+import type { EvidencePhoto, ParticipantRecord, Role, Room, SignatureRecord, SignerRole, Turnover } from "../types";
+import { updatePilotRemaining } from "./pilot";
 import { getTurnover, listTurnovers, saveTurnover } from "./storage";
 import { sha256Blob, sha256DataUrl } from "./hash";
 import { verifyReportSeal } from "./seal";
@@ -154,6 +155,7 @@ export interface CloudPushPayload {
     tenant_name: string;
     tenant_email: string;
     linked_move_in_id: string | null;
+    org_code?: string | null;
     created_at: string;
     updated_at: string;
   };
@@ -189,6 +191,7 @@ export function toCloudPayload(t: Turnover, storedHashes: Record<string, string>
       tenant_name: t.tenantName,
       tenant_email: t.tenantEmail ?? "",
       linked_move_in_id: t.linkedMoveInId,
+      org_code: t.orgCode ?? null,
       created_at: t.createdAtUtc,
       updated_at: t.updatedAtUtc,
     },
@@ -230,6 +233,7 @@ export interface CloudSnapshot {
   rooms: { id: string; name: string; custom: boolean; sort_order: number }[];
   photos: (Omit<CloudPhotoMeta, "room_name"> & { room_name?: string })[];
   signatures: { party: SignerRole; signer_name: string; storage_path: string; sha256: string; signed_at: string }[];
+  participants?: { role: Role; accepted_at: string }[];
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
@@ -347,12 +351,22 @@ export async function fromCloudSnapshot(
     tenantName: str(m.tenant_name),
     tenantEmail: str(m.tenant_email),
     linkedMoveInId: m.linked_move_in_id ? str(m.linked_move_in_id) : null,
+    orgCode: m.org_code ? str(m.org_code).toUpperCase() : localHint?.orgCode ?? null,
+    participants: (snap.participants ?? []).map((pt): ParticipantRecord => ({
+      role: pt.role === "tenant" ? "tenant" : "landlord",
+      acceptedAtUtc: iso(pt.accepted_at),
+    })),
+    ...(localHint?.joinedViaInvite ? { joinedViaInvite: true } : {}),
     rooms,
     signatures,
     seal: sealedAt && reportSha ? { reportSha256: reportSha, sealedAtUtc: sealedAt } : null,
     createdAtUtc: iso(m.created_at),
     updatedAtUtc: iso(m.client_updated_at ?? m.updated_at),
   };
+
+  if (m.org_code && typeof m.org_free_remaining === "number") {
+    updatePilotRemaining(str(m.org_code), Number(m.org_free_remaining));
+  }
 
   if (t.seal && !(await verifyReportSeal(t))) {
     throw new IntegrityError("Pulled report seal does not verify — the cloud copy may have been altered");
@@ -368,8 +382,19 @@ export async function fromCloudSnapshot(
  */
 export function mergeTurnovers(local: Turnover | undefined, cloud: Turnover): Turnover {
   if (!local) return cloud;
-  if (local.seal) return local;
-  if (cloud.seal) return cloud;
+  const mergedParticipants = mergeParticipants(local.participants, cloud.participants);
+  if (local.seal) {
+    return mergedParticipants.length !== (local.participants?.length ?? 0)
+      ? { ...local, participants: mergedParticipants }
+      : local;
+  }
+  if (cloud.seal) {
+    return {
+      ...cloud,
+      participants: mergedParticipants,
+      ...(local.joinedViaInvite || cloud.joinedViaInvite ? { joinedViaInvite: true } : {}),
+    };
+  }
 
   const newer = cloud.updatedAtUtc > local.updatedAtUtc ? cloud : local;
   const older = newer === cloud ? local : cloud;
@@ -395,11 +420,23 @@ export function mergeTurnovers(local: Turnover | undefined, cloud: Turnover): Tu
     ...newer,
     id: local.id,
     linkedMoveInId: newer.linkedMoveInId ?? older.linkedMoveInId,
+    orgCode: newer.orgCode ?? older.orgCode ?? null,
+    participants: mergedParticipants,
+    ...(local.joinedViaInvite || cloud.joinedViaInvite ? { joinedViaInvite: true } : {}),
     rooms,
     signatures,
     seal: null,
     createdAtUtc: local.createdAtUtc < cloud.createdAtUtc ? local.createdAtUtc : cloud.createdAtUtc,
   };
+}
+
+function mergeParticipants(a?: ParticipantRecord[], b?: ParticipantRecord[]): ParticipantRecord[] {
+  const byRole = new Map<Role, ParticipantRecord>();
+  for (const p of [...(a ?? []), ...(b ?? [])]) {
+    const prev = byRole.get(p.role);
+    if (!prev || p.acceptedAtUtc < prev.acceptedAtUtc) byRole.set(p.role, p);
+  }
+  return [...byRole.values()].sort((x, y) => x.acceptedAtUtc.localeCompare(y.acceptedAtUtc));
 }
 
 // ---------------------------------------------------------------- transport helpers
@@ -556,6 +593,9 @@ async function doSync(id: string): Promise<SyncResult> {
     return { status: getSyncStatus(id), turnover: merged };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
+    if (msg.includes("ORG_PILOT_EXHAUSTED") && local.orgCode) {
+      updatePilotRemaining(local.orgCode, 0);
+    }
     setStatus(id, isOnline() ? "error" : "offline", msg);
     return { status: getSyncStatus(id), turnover: await getTurnover(id) };
   }
@@ -580,6 +620,31 @@ async function pullSnapshot(snap: CloudSnapshot | null): Promise<PullOutcome> {
 }
 
 /** Pull a full turnover (photos + signatures) from the cloud by invite code, e.g. from ?invite=CODE. */
+/** Accept an invite in the cloud (records participant acceptance) and pull the merged turnover. */
+export async function acceptInviteInCloud(invite: string, role?: Role): Promise<PullOutcome> {
+  const client = getSupabaseClient();
+  if (!client) return { kind: "unavailable", reason: "Cloud sync not configured" };
+  if (!isOnline()) return { kind: "unavailable", reason: "Offline" };
+  const code = invite.trim().toUpperCase();
+  if (!code) return { kind: "not-found" };
+  try {
+    const { data, error } = await client.rpc("ll_accept_invite", {
+      p_invite: code,
+      p_role: role ?? null,
+    });
+    if (error) return { kind: "error", reason: error.message };
+    const outcome = await pullSnapshot(data as CloudSnapshot | null);
+    if (outcome.kind === "found") {
+      const marked: Turnover = { ...outcome.turnover, joinedViaInvite: true };
+      await saveTurnover(marked, { touch: false });
+      return { kind: "found", turnover: marked };
+    }
+    return outcome;
+  } catch (e) {
+    return { kind: "error", reason: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 export async function pullTurnoverByInvite(code: string): Promise<PullOutcome> {
   const client = getSupabaseClient();
   if (!client) return { kind: "unavailable", reason: "Cloud sync not configured" };

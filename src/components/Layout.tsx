@@ -6,6 +6,7 @@ import { RoleContext } from "./roleContext";
 import { UpgradeBanner } from "./UpgradeBanner";
 import { PLAN_CHANGED_EVENT, planName, readStoredPlan } from "../lib/billing";
 import type { PlanId } from "../lib/billing";
+import { trackSourceLanding } from "../lib/analytics";
 
 export function Layout() {
   const [role, setRoleState] = useState<Role>(getRole());
@@ -19,6 +20,9 @@ export function Layout() {
     window.addEventListener(PLAN_CHANGED_EVENT, sync);
     return () => window.removeEventListener(PLAN_CHANGED_EVENT, sync);
   }, [location.pathname]);
+  useEffect(() => {
+    trackSourceLanding(location.search, location.pathname);
+  }, [location.pathname, location.search]);
   const planLabel = planName(plan)
     .replace(" (Landlords & PMCs)", "")
     .replace("Single ", "")
