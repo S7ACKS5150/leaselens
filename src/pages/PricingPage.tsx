@@ -101,6 +101,14 @@ export function PricingPage() {
         </section>
       ))}
 
+      <section className="card small">
+        <strong>Security deposit laws by state</strong>
+        <p className="muted">
+          Plain-English guides for all 50 states and DC: deposit limits, return deadlines, deductions, and penalties.{" "}
+          <a href="/security-deposits">Browse the state guides →</a>
+        </p>
+      </section>
+
       <section className="card muted small">
         Payments are processed securely by Stripe. Prices in USD. Promo codes can be entered at checkout.
       </section>

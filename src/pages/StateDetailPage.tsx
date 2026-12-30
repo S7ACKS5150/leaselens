@@ -1,9 +1,15 @@
+import { useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
-import { DEPOSIT_RULES_DISCLAIMER, STATE_DEPOSIT_RULES, stateSlug } from "../data/stateDepositRules";
+import { STATE_DEPOSIT_RULES, stateSlug } from "../data/stateDepositRules";
 
 export function StateDetailPage() {
   const { slug } = useParams();
   const s = STATE_DEPOSIT_RULES.find((r) => stateSlug(r) === slug || r.code.toLowerCase() === slug);
+  // The full guides live at /security-deposits/<state>. Cloudflare 301s /states/<state> there;
+  // this covers in-app (client-side) navigation to an old /states/<state> URL.
+  useEffect(() => {
+    if (s) window.location.replace(`/security-deposits/${stateSlug(s)}`);
+  }, [s]);
   if (!s)
     return (
       <div className="card">
@@ -11,42 +17,11 @@ export function StateDetailPage() {
       </div>
     );
   return (
-    <div className="stack">
-      <Link to="/states" className="link">
-        ‹ All states
-      </Link>
-      <h1>{s.name} security deposit deadline</h1>
-      <div className="card stack">
-        <div>
-          <div className="muted small">Return / itemization deadline</div>
-          <strong className="big-text">{s.returnDeadline}</strong>
-        </div>
-        <div>
-          <div className="muted small">Clock starts</div>
-          <div>{s.clockStarts}</div>
-        </div>
-        <div>
-          <div className="muted small">Statute</div>
-          <div>{s.statute}</div>
-        </div>
-        {s.notes.length > 0 && (
-          <ul className="small">
-            {s.notes.map((n) => (
-              <li key={n}>{n}</li>
-            ))}
-          </ul>
-        )}
-        {s.penalty && (
-          <div>
-            <div className="muted small">If wrongfully withheld or late</div>
-            <div className="small">{s.penalty}</div>
-          </div>
-        )}
-      </div>
-      <div className="card small muted">{DEPOSIT_RULES_DISCLAIMER}</div>
-      <Link to="/new" className="btn primary block">
-        Document a {s.name} move-in with LeaseLens
-      </Link>
+    <div className="card">
+      Opening the {s.name} security deposit guide…{" "}
+      <a href={`/security-deposits/${stateSlug(s)}`} className="link">
+        Continue
+      </a>
     </div>
   );
 }

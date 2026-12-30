@@ -1,5 +1,5 @@
 /* LeaseLens service worker — offline app shell + runtime caching */
-const VERSION = "leaselens-v1";
+const VERSION = "leaselens-v2";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -23,8 +23,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put("/index.html", copy));
+          // Prerendered guide pages are their own documents; never cache them as the app shell.
+          if (!url.pathname.startsWith("/security-deposits")) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put("/index.html", copy));
+          }
           return res;
         })
         .catch(() => caches.match("/index.html").then((r) => r || caches.match("/")))

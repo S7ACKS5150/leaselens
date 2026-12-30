@@ -118,6 +118,14 @@ export function HomePage() {
         )}
       </section>
 
+      <section className="card small">
+        <strong>Security deposit laws by state</strong>
+        <p className="muted">
+          Plain-English guides for all 50 states and DC: deposit limits, return deadlines, deductions, and penalties.{" "}
+          <a href="/security-deposits">Browse the state guides →</a>
+        </p>
+      </section>
+
       <section className="card muted small">
         Storage: on-device (IndexedDB){isSupabaseConfigured() ? " · Supabase configured" : ""}. Install LeaseLens from
         your browser menu ("Add to Home Screen") to use it like an app.
