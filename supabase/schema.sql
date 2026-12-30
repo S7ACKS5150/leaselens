@@ -185,7 +185,19 @@ returns trigger language plpgsql set search_path = public as $$
 declare tid uuid;
 begin
   if tg_table_name = 'turnovers' then
-    if old.sealed_at is not null then raise exception 'Turnover % is sealed and immutable', old.id; end if;
+    if old.sealed_at is not null then
+      if tg_op = 'DELETE' then
+        raise exception 'Turnover % is sealed and immutable', old.id;
+      end if;
+      -- Allow an UPDATE only when every content column is unchanged and the row stays sealed.
+      -- Lets ll_record_payment set archive bookkeeping (archived_until / paid_plan / paid_verified_at).
+      if new.sealed_at is null
+         or (to_jsonb(new) - 'archived_until' - 'paid_plan' - 'paid_verified_at' - 'updated_at')
+            is distinct from
+            (to_jsonb(old) - 'archived_until' - 'paid_plan' - 'paid_verified_at' - 'updated_at') then
+        raise exception 'Turnover % is sealed and immutable', old.id;
+      end if;
+    end if;
     return case when tg_op = 'DELETE' then old else new end;
   end if;
   tid := case when tg_op = 'DELETE' then old.turnover_id else new.turnover_id end;
@@ -1342,3 +1354,6 @@ grant execute on function public.ll_list_org_archived_turnovers(text) to anon, a
 grant execute on function public.ll_get_archive_status(uuid, text) to anon, authenticated;
 grant execute on function public.ll_get_pilot_org(text) to anon, authenticated;
 grant execute on function public.ll_push_turnover(text, jsonb) to anon, authenticated;
+
+-- Phase 2 fix: sealed turnovers stay immutable except for server-side archive bookkeeping
+-- (see block_if_sealed above; applied live as leaselens_phase2_allow_archive_fields_on_sealed).
