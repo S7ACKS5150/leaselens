@@ -177,6 +177,40 @@ export function PricingPage() {
               <Link to="/new" className="btn block">
                 Start free move-in inspection
               </Link>
+            ) : target.kind === "checkout" && p.checkoutUrl && oneTime ? (
+              <div className="stack small">
+                {reports === null ? (
+                  <button type="button" className="btn block" disabled>
+                    Loading report…
+                  </button>
+                ) : paramReport ? (
+                  <button
+                    type="button"
+                    className={`btn block ${p.highlight ? "primary" : ""}`}
+                    disabled={busyId !== null}
+                    onClick={() => void checkoutForReport(p.checkoutUrl!, paramReport)}
+                  >
+                    {busyId === paramReport.id ? "Saving…" : `Buy — ${p.priceLabel}`}
+                  </button>
+                ) : (
+                  <div className="stack small">
+                    <span className="muted">
+                      This report isn't saved on this device. Choose another report or open your report from Cloud Archive before buying.
+                    </span>
+                    <Link to="/pricing" className="btn block">
+                      Choose a different report
+                    </Link>
+                    <Link to="/archive" className="btn block">
+                      Open Cloud Archive
+                    </Link>
+                  </div>
+                )}
+                {error && (
+                  <p className="error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </div>
             ) : target.kind === "checkout" && p.checkoutUrl ? (
               <a
                 href={buildCheckoutUrl(p.checkoutUrl, target.refId)}
