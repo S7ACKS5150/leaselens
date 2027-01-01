@@ -12,8 +12,13 @@ import {
 } from "../lib/pilot";
 import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
 import { useRole } from "../components/roleContext";
+import { useDocumentTitle } from "../lib/siteConfig";
 
 export function PilotPage() {
+  useDocumentTitle(
+    "10-Inspection Free Pilot — LeaseLens",
+    "Landlords and property managers: try 10 move-in or move-out inspections free with no credit card or password.",
+  );
   const { setRole } = useRole();
   const [params] = useSearchParams();
   const subscribeIntent = params.get("subscribe") === "1";
@@ -65,7 +70,7 @@ export function PilotPage() {
     try {
       const found = await refreshPilotOrg(code);
       if (!found) {
-        setError("No pilot organization found with that org code.");
+        setError("No pilot found with that team code.");
       } else {
         setRole("landlord");
         setOrg(found);
@@ -83,13 +88,13 @@ export function PilotPage() {
   return (
     <div className="stack">
       <section className="hero card">
-        <h1>PMC 10-Turnover Free Pilot</h1>
+        <h1>10-Inspection Free Pilot</h1>
         <p>
-          Try LeaseLens across <strong>10 real unit turnovers free</strong> — guided mobile photos, SHA-256 tamper
-          evidence, dual sign-off, and shareable PDF reports. No credit card, no password.
+          Try LeaseLens across <strong>10 real unit inspections free</strong> — guided mobile photos, tamper-evident photo
+          fingerprints, signed by both sides, and shareable PDF reports. No credit card, no password.
         </p>
         <p className="muted small">
-          LeaseLens never holds or deducts from security deposit funds.
+          LeaseLens never holds your security deposit money.
         </p>
       </section>
 
@@ -102,31 +107,31 @@ export function PilotPage() {
             </span>
           </div>
           <div className="small muted">
-            Org code: <strong>{org.orgCode}</strong> · {org.unitsManaged} unit{org.unitsManaged === 1 ? "" : "s"} managed
+            Team code: <strong>{org.orgCode}</strong> · {org.unitsManaged} unit{org.unitsManaged === 1 ? "" : "s"} managed
           </div>
           <p className="small muted">
-            Keep your org code handy to connect another phone on your team. Every new turnover you create under this org
-            uses 1 of your 10 free pilot turnovers.
+            Keep your team code handy to connect another phone on your team. Every new inspection you start under this team
+            uses 1 of your 10 free pilot inspections.
           </p>
 
           {isActivePortfolioOrg(org) ? (
             <div className="stack">
               <Link to="/new" className="btn primary block">
-                Start a turnover (Unlimited · Cloud Archived) →
+                Start an Inspection (Unlimited · Backed up online) →
               </Link>
               <Link to="/archive" className="btn block">
-                Open Org Cloud Archive →
+                Open Saved Online Backup →
               </Link>
             </div>
           ) : org.freeTurnoversRemaining > 0 ? (
             <Link to="/new" className="btn primary block">
-              Start a pilot turnover ({org.freeTurnoversRemaining} left) →
+              Start a pilot inspection ({org.freeTurnoversRemaining} left) →
             </Link>
           ) : (
             <div className="stack">
               <div className="pilot-exhausted small">
-                <strong>All 10 free pilot turnovers used.</strong> Any turnover already underway stays accessible and can
-                still be completed, signed, and sealed. Upgrade to the Portfolio Plan for unlimited turnovers.
+                <strong>All 10 free pilot inspections used.</strong> Any inspection already underway stays accessible and can
+                still be completed, signed, and locked. Upgrade to the Portfolio Plan for unlimited inspections.
               </div>
               <a href={portfolioUrl} className="btn primary block" rel="noopener">
                 Upgrade — Portfolio Plan ($3.22/unit/month)
@@ -137,8 +142,8 @@ export function PilotPage() {
           {subscribeIntent && !isActivePortfolioOrg(org) && org.freeTurnoversRemaining > 0 && (
             <div className="stack">
               <p className="small muted">
-                Subscribe to the Portfolio Plan for <strong>{org.companyName}</strong> (org code {org.orgCode}). Your
-                subscription is linked to this org code.
+                Subscribe to the Portfolio Plan for <strong>{org.companyName}</strong> (team code {org.orgCode}). Your
+                subscription is linked to this team code.
               </p>
               <a href={portfolioUrl} className="btn primary block" rel="noopener">
                 Subscribe — Portfolio Plan ($3.22/unit/month)
@@ -148,7 +153,7 @@ export function PilotPage() {
 
           <div className="row between small">
             <Link to="/pricing" className="link">
-              View all pricing plans
+              See Prices
             </Link>
             <button
               type="button"
@@ -158,16 +163,16 @@ export function PilotPage() {
                 setOrg(null);
               }}
             >
-              Disconnect org on this phone
+              Disconnect team code on this phone
             </button>
           </div>
         </section>
       ) : (
         <>
           <form className="card stack" onSubmit={onSignup}>
-            <h2>Start your 10 free turnovers</h2>
+            <h2>Start your 10 free inspections</h2>
             <label className="field">
-              Company / PMC name *
+              Company or landlord name *
               <input
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
@@ -201,12 +206,12 @@ export function PilotPage() {
             </label>
             {error && <p className="error">{error}</p>}
             <button type="submit" className="btn primary block" disabled={busy}>
-              {busy ? "Creating pilot org…" : "Activate 10 free turnovers"}
+              {busy ? "Setting up pilot…" : "Activate 10 free inspections"}
             </button>
           </form>
 
           <form className="card stack" onSubmit={onAttachCode}>
-            <strong className="small">Already have a team org code?</strong>
+            <strong className="small">Already have a team code?</strong>
             <div className="row">
               <input
                 value={existingCode}
@@ -225,9 +230,8 @@ export function PilotPage() {
       <section className="card small">
         <strong>Single renter or 1-unit landlord?</strong>
         <p className="muted">
-          You don't need a PMC pilot account. Stay on the existing free first move-in inspection flow — no signup
-          required.{" "}
-          <Link to="/new">Start a free move-in inspection →</Link>
+          You don't need a multi-unit pilot. Start your free first move-in inspection — no signup required.{" "}
+          <Link to="/new">Start Move-In Inspection →</Link>
         </p>
       </section>
     </div>

@@ -87,7 +87,7 @@ export function RoomPage() {
         ‹ Back to rooms
       </Link>
       <h1>{room.name}</h1>
-      {locked && <div className="card small">This report is sealed. Evidence is read-only.</div>}
+      {locked && <div className="card small">This report is signed and locked. Photos and notes are read-only.</div>}
 
       {!locked && (
         <div className="card stack">
@@ -150,7 +150,7 @@ export function RoomPage() {
               <div>Captured {formatUtc(p.capturedAtUtc)}</div>
               <div>{formatGps(p.gps)}</div>
               <div>
-                SHA-256 <code title={p.sha256}>{shortHash(p.sha256, 16)}</code>
+                Fingerprint <code title={p.sha256}>{shortHash(p.sha256, 16)}</code>
               </div>
               {locked ? (
                 p.notes && <div>Notes: {p.notes}</div>

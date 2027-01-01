@@ -266,14 +266,14 @@ function layout({ title, description, canonical, bodyHtml, jsonLd, ogType }) {
     <div class="page">
       <header class="topbar">
         <a class="brand" href="/" aria-label="LeaseLens home"><img src="/icon-192.png" alt="" width="28" height="28" /><span>LeaseLens</span></a>
-        <nav class="topnav" aria-label="Site"><a href="/security-deposits">State guides</a><a href="/pilot">PMC Pilot</a><a href="/pricing">Pricing</a></nav>
+        <nav class="topnav" aria-label="Site"><a href="/security-deposits">State guides</a><a href="/sample-report">Sample</a><a href="/pricing">Prices</a></nav>
       </header>
       <main class="content">
 ${bodyHtml}
       </main>
       <footer class="site">
-        <a href="/">LeaseLens app</a><a href="/security-deposits">All state guides</a><a href="${MOVE_IN_PATH}">Free move-in inspection</a><a href="/pilot">PMC 10-turnover pilot</a><a href="/pricing">Pricing</a>
-        <p>LeaseLens never holds, touches, or deducts from security deposits. Guides are general information, not legal advice.</p>
+        <a href="/">LeaseLens app</a><a href="/sample-report">Sample report</a><a href="/security-deposits">All state guides</a><a href="/pricing">Prices</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a><a href="/contact">Contact</a><a href="/about">About</a>
+        <p>LeaseLens never holds your security deposit money. Guides are general information, not legal advice.</p>
       </footer>
     </div>
   </body>
@@ -287,7 +287,7 @@ function ctaBlock(stateName, sourceTag) {
   <h2>Document your ${escapeHtml(stateName)} rental for free</h2>
   <p>Take guided, timestamped, GPS-tagged move-in photos, have both sides sign, and keep a tamper-evident record for move-out.</p>
   <a class="btn primary block" href="${href}">Start your free first move-in inspection</a>
-  <p class="small muted">No card required. Manage multiple units? <a href="/pilot">Try 10 turnovers free</a> or <a href="/pricing">see pricing</a>.</p>
+  <p class="small muted">No card required. Manage multiple rentals? <a href="/pilot">Try 10 inspections free</a> or <a href="/pricing">see prices</a>.</p>
 </section>`;
 }
 
@@ -372,7 +372,7 @@ ${ctaBlock("rental", "guide-index")}`;
 }
 
 export function renderSitemap(guides) {
-  const urls = ["/", "/pricing", "/pilot", "/archive", "/security-deposits", ...guides.map((g) => g.slug)];
+  const urls = ["/", "/sample-report", "/pricing", "/pilot", "/archive", "/privacy", "/terms", "/contact", "/about", "/security-deposits", ...guides.map((g) => g.slug)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${SITE_URL}${u}</loc></url>`).join("\n")}

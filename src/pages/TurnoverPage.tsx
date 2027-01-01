@@ -11,8 +11,10 @@ import { isCloudConfigured } from "../lib/supabaseSync";
 import { archiveBadgeLabel, isTurnoverArchived, leaseCoverage } from "../lib/archive";
 import { trackEvent } from "../lib/analytics";
 import { useRole } from "../components/roleContext";
+import { RETENTION_RULE_LINE, TAMPER_EVIDENT_LINE, useDocumentTitle } from "../lib/siteConfig";
 
 export function TurnoverPage() {
+  useDocumentTitle("Inspection — LeaseLens");
   const { id } = useParams();
   const { turnover: t, update } = useTurnover(id);
   const { role } = useRole();
@@ -36,7 +38,7 @@ export function TurnoverPage() {
   if (t === null)
     return (
       <div className="card">
-        Turnover not found on this device. <Link to="/join">Join with an invite</Link>
+        Inspection not found on this device. <Link to="/join">Join with a Code</Link>
       </div>
     );
 
@@ -108,7 +110,7 @@ export function TurnoverPage() {
         <h1>
           {kindLabel(t.kind)} · {t.propertyAddress}
         </h1>
-        <span className={`badge ${locked ? "sealed" : "draft"}`}>{locked ? "Sealed" : "Draft"}</span>
+        <span className={`badge ${locked ? "sealed" : "draft"}`}>{locked ? "Signed & locked" : "Draft"}</span>
       </div>
       <div className="card stack small">
         {t.unit && <div>Unit: {t.unit}</div>}
@@ -116,10 +118,10 @@ export function TurnoverPage() {
           Lease: {t.leaseStart || "—"} → {t.leaseEnd || "—"}
         </div>
         <div>
-          Landlord/PMC: {t.landlordName} {t.landlordEmail && <span className="muted">({t.landlordEmail})</span>}
+          Landlord: {t.landlordName} {t.landlordEmail && <span className="muted">({t.landlordEmail})</span>}
         </div>
         <div>
-          Tenant: {t.tenantName} {t.tenantEmail && <span className="muted">({t.tenantEmail})</span>}
+          Renter: {t.tenantName} {t.tenantEmail && <span className="muted">({t.tenantEmail})</span>}
         </div>
         <div className="muted">
           {photos} photos · {t.signatures.length}/2 signatures · Created {formatUtc(t.createdAtUtc)}
@@ -129,7 +131,7 @@ export function TurnoverPage() {
       <SyncBadge turnoverId={t.id} />
       {covered && coverageUntil && (
         <div className="card row between small">
-          <strong>{linkedCoverage?.viaLinkedLeasePack ? "Covered by Full Lease Pack" : "Verified Cloud Archive"}</strong>
+          <strong>{linkedCoverage?.viaLinkedLeasePack ? "Covered by Full Lease Pack" : "Saved Online Backup"}</strong>
           <span className="badge plan">{archiveBadgeLabel(coverageUntil)}</span>
         </div>
       )}
@@ -143,7 +145,7 @@ export function TurnoverPage() {
           </li>
           <li className={otherJoined ? "done" : ""}>
             <span className="check-mark" aria-hidden>{otherJoined ? "✓" : "2"}</span>
-            <span>Invite — {otherJoined ? "Joined" : "Waiting for the other party"}</span>
+            <span>Invite — {otherJoined ? "Joined" : "Waiting for the other person"}</span>
           </li>
           <li className={t.signatures.length >= 2 ? "done" : ""}>
             <span className="check-mark" aria-hidden>{t.signatures.length >= 2 ? "✓" : "3"}</span>
@@ -151,18 +153,19 @@ export function TurnoverPage() {
           </li>
           <li className={locked ? "done" : ""}>
             <span className="check-mark" aria-hidden>{locked ? "✓" : "4"}</span>
-            <span>Seal — {locked ? "Sealed & locked" : "Lock report after both sign"}</span>
+            <span>Lock — {locked ? "Signed & locked" : "Lock report after both sides sign"}</span>
           </li>
         </ul>
       </section>
 
       <div className="card stack">
         <div className="row between">
-          <strong>Invite the other party</strong>
+          <strong>Invite the other person</strong>
           <span className={`badge ${otherJoined ? "plan" : "draft"}`}>
-            {otherJoined ? "Joined" : "Waiting for the other party"}
+            {otherJoined ? "Joined" : "Waiting for the other person"}
           </span>
         </div>
+        <div className="small muted">Invite code (share this code with the other person so they can join and sign)</div>
         <div className="code">{t.inviteCode}</div>
         <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
         <div className="row">
@@ -176,8 +179,8 @@ export function TurnoverPage() {
         {copied && <div className="muted small">{copied}</div>}
         <div className="muted small">
           {isCloudConfigured()
-            ? "The other party opens this link on their phone and gets the full turnover — rooms, hashed photos and signatures — synced from the cloud."
-            : "The link carries the turnover details so the other party can join on their phone. Photos stay on the device that captured them; use Export file to hand a full copy (with evidence) to the other party for signing."}
+            ? "The other person opens this link on their phone and gets the full inspection — rooms, fingerprinted photos, and signatures — synced online."
+            : "The link carries the inspection details so the other person can join on their phone. Photos stay on the device that captured them; use Export file to hand a full copy to the other person for signing."}
         </div>
       </div>
 
@@ -227,7 +230,7 @@ export function TurnoverPage() {
           </Link>
         )}
         <Link to={`/t/${t.id}/sign`} className="btn primary block">
-          {locked ? "View signatures & seal" : `Sign-off (${t.signatures.length}/2)`}
+          {locked ? "View signatures & lock" : `Sign-off (${t.signatures.length}/2)`}
         </Link>
         <button className="btn block" onClick={pdf} disabled={busy}>
           {busy ? "Building PDF…" : `Download ${kindLabel(t.kind)} Condition Report PDF`}
@@ -236,27 +239,28 @@ export function TurnoverPage() {
           <Link to="/archive" className="upgrade-cta small">
             <span>
               {linkedCoverage?.viaLinkedLeasePack
-                ? "Covered by your Full Lease Pack · verified cloud archive active"
-                : "Server-verified cloud archive active · restore on any device"}
+                ? "Covered by your Full Lease Pack · saved online backup active"
+                : "Saved online backup active · restore on any phone"}
             </span>
-            <strong>Open Archive →</strong>
+            <strong>Open Backup →</strong>
           </Link>
         ) : (
           <Link to={`/pricing?turnover=${t.id}`} className="upgrade-cta small">
-            <span>Add 5-year verified cloud archive · flat fee, billed outside deposits</span>
-            <strong>Archive report →</strong>
+            <span>{RETENTION_RULE_LINE} Flat fee, never taken from deposits.</span>
+            <strong>Back up online →</strong>
           </Link>
         )}
         {locked && t.seal && (
           <div className="card stack small">
-            <strong>Report Seal (SHA-256)</strong>
+            <strong>Report Fingerprint</strong>
+            <div className="muted">{TAMPER_EVIDENT_LINE}</div>
             <code className="hash">{t.seal.reportSha256}</code>
             <div className="muted">Sealed {formatUtc(t.seal.sealedAtUtc)}</div>
             <button
               className="btn"
-              onClick={async () => setSealCheck((await verifyReportSeal(t)) ? "✓ Seal verified — report has not been altered." : "⚠ Seal mismatch!")}
+              onClick={async () => setSealCheck((await verifyReportSeal(t)) ? "✓ Fingerprint verified — report has not been altered." : "⚠ Fingerprint mismatch!")}
             >
-              Verify seal now
+              Verify fingerprint now
             </button>
             {sealCheck && <div>{sealCheck}</div>}
           </div>

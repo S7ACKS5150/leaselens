@@ -9,6 +9,7 @@ import { computeReportSeal } from "../lib/seal";
 import { formatUtc, nowUtc } from "../lib/ids";
 import { trackEvent } from "../lib/analytics";
 import { useRole } from "../components/roleContext";
+import { TAMPER_EVIDENT_LINE, useDocumentTitle } from "../lib/siteConfig";
 
 function SignerBlock({
   role,
@@ -64,13 +65,14 @@ function SignerBlock({
 }
 
 export function SignPage() {
+  useDocumentTitle("Both Sides Sign — LeaseLens");
   const { id } = useParams();
   const { role: activeRole } = useRole();
   const { turnover: t, update } = useTurnover(id);
   const [msg, setMsg] = useState("");
 
   if (t === undefined) return <p className="muted">Loading…</p>;
-  if (!t) return <div className="card">Turnover not found.</div>;
+  if (!t) return <div className="card">Inspection not found.</div>;
   const locked = t.seal !== null;
 
   const onSign = async (role: SignerRole, name: string, dataUrl: string) => {
@@ -102,10 +104,9 @@ export function SignPage() {
       <Link to={`/t/${t.id}`} className="link">
         ‹ Back
       </Link>
-      <h1>Dual sign-off</h1>
+      <h1>Signed by both sides</h1>
       <p className="muted small">
-        Both parties review the room findings, then sign on this device. Once both have signed, the report can be locked
-        with a combined SHA-256 seal. Signing acknowledges the documented condition; it is not an agreement about money.
+        Both sides review the room photos and notes, then sign on this device. Once both sides have signed, the report can be locked with a tamper-evident fingerprint. {TAMPER_EVIDENT_LINE} Signing confirms the condition shown; it is not an agreement about money.
       </p>
       {(["tenant", "landlord"] as SignerRole[]).map((role) => (
         <SignerBlock
@@ -119,12 +120,12 @@ export function SignPage() {
       ))}
       {!locked && (
         <button className="btn primary block big" disabled={!both} onClick={seal}>
-          {both ? "Lock & seal report" : "Waiting for both signatures"}
+          {both ? "Lock signed report" : "Waiting for both signatures"}
         </button>
       )}
       {locked && t.seal && (
         <div className="card stack small">
-          <strong>🔒 Sealed {formatUtc(t.seal.sealedAtUtc)}</strong>
+          <strong>🔒 Signed & locked {formatUtc(t.seal.sealedAtUtc)}</strong>
           <code className="hash">{t.seal.reportSha256}</code>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { getRole, setRole } from "../lib/storage";
 import type { Role } from "../types";
@@ -34,8 +34,8 @@ export function Layout() {
             <span>LeaseLens</span>
           </button>
           <div className="topbar-right">
-            <NavLink to="/archive" className="plan-link" aria-label="Cloud Archive">
-              {portfolioActive ? "Portfolio" : "Archive"}
+            <NavLink to="/archive" className="plan-link" aria-label="Saved online backup">
+              {portfolioActive ? "Portfolio" : "Backup"}
             </NavLink>
             <div className="role-switch" role="group" aria-label="Your role">
               <button className={role === "tenant" ? "active" : ""} onClick={() => setRoleState("tenant")}>
@@ -50,15 +50,24 @@ export function Layout() {
         <UpgradeBanner />
         <main className="content">
           <Outlet />
+          <footer className="site-footer" aria-label="Site footer">
+            <nav className="footer-links" aria-label="Trust and legal">
+              <Link to="/privacy">Privacy Policy</Link>
+              <Link to="/terms">Terms of Service</Link>
+              <Link to="/contact">Contact</Link>
+              <Link to="/about">About</Link>
+            </nav>
+            <p className="muted small">LeaseLens never holds your security deposit money.</p>
+          </footer>
         </main>
         <nav className="tabbar" aria-label="Main">
           <NavLink to="/" end>
-            Turnovers
+            My Inspections
           </NavLink>
           <NavLink to="/new">New</NavLink>
           <NavLink to="/join">Join</NavLink>
           <NavLink to="/states">State Rules</NavLink>
-          <NavLink to="/pricing">Pricing</NavLink>
+          <NavLink to="/pricing">Prices</NavLink>
         </nav>
       </div>
     </RoleContext.Provider>

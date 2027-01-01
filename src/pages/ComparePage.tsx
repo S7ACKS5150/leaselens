@@ -39,7 +39,7 @@ export function ComparePage() {
   }, [t]);
 
   if (t === undefined) return <p className="muted">Loading…</p>;
-  if (!t) return <div className="card">Turnover not found.</div>;
+  if (!t) return <div className="card">Inspection not found.</div>;
 
   const roomNames = Array.from(
     new Set([...(moveIn?.rooms.map((r) => r.name) ?? []), ...t.rooms.map((r) => r.name)].map((n) => n)),
@@ -67,7 +67,7 @@ export function ComparePage() {
         </select>
       </label>
       {t.linkedMoveInId && !moveIn && (
-        <div className="card small">The linked move-in report isn't on this device. Import its exported file from the Turnovers screen.</div>
+        <div className="card small">The linked move-in report isn't on this device. Import its exported file from My Inspections.</div>
       )}
       {roomNames.map((name) => {
         const a = moveIn?.rooms.find((r) => r.name.toLowerCase() === name.toLowerCase());

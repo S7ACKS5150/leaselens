@@ -52,7 +52,7 @@ export function formatArchiveDate(iso: string): string {
 }
 
 export function archiveBadgeLabel(archivedUntilUtc: string): string {
-  return `Archived until ${formatArchiveDate(archivedUntilUtc)}`;
+  return `Backed up until ${formatArchiveDate(archivedUntilUtc)}`;
 }
 
 function parsePaidPlan(v: unknown): PaidPlanId | null {

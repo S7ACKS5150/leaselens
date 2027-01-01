@@ -178,5 +178,5 @@ export async function refreshPilotOrg(orgCode: string): Promise<PilotOrg | null>
 }
 
 export function pilotCounterLabel(org: PilotOrg): string {
-  return `${org.freeTurnoversRemaining} of ${org.totalFreeTurnovers} free turnovers left`;
+  return `${org.freeTurnoversRemaining} of ${org.totalFreeTurnovers} free inspections left`;
 }

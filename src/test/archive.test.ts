@@ -22,7 +22,7 @@ describe("server-verified cloud archive gating", () => {
     expect(isTurnoverArchived({ archivedUntilUtc: "2026-12-29T00:00:00.000Z" }, now)).toBe(false);
     expect(isTurnoverArchived({ archivedUntilUtc: "2031-12-30T00:00:00.000Z" }, now)).toBe(true);
     expect(formatArchiveDate("2031-12-30T00:00:00.000Z")).toBe("Dec 30, 2031");
-    expect(archiveBadgeLabel("2031-12-30T00:00:00.000Z")).toBe("Archived until Dec 30, 2031");
+    expect(archiveBadgeLabel("2031-12-30T00:00:00.000Z")).toBe("Backed up until Dec 30, 2031");
   });
 
   it("checks active Portfolio subscription status strictly from server field", () => {

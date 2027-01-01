@@ -16,11 +16,16 @@ import { listTurnovers } from "../lib/storage";
 import { syncTurnover } from "../lib/supabaseSync";
 import { archiveBadgeLabel, leaseCoverage } from "../lib/archive";
 import { checkoutTarget, PORTFOLIO_SETUP_PATH } from "../lib/checkoutLink";
+import { RETENTION_RULE_LINE, TAMPER_EVIDENT_LINE, useDocumentTitle } from "../lib/siteConfig";
 import { kindLabel, type Turnover } from "../types";
 
 type OneTimePlan = "turnover" | "lease";
 
 export function PricingPage() {
+  useDocumentTitle(
+    "Prices — LeaseLens Move-In & Move-Out Inspection Reports",
+    "First move-in inspection is free. $25 for one signed report with 5-year online backup, $39 for move-in + move-out, or $3.22/unit/month for landlords.",
+  );
   const plans = getPlans();
   const [params] = useSearchParams();
   const [units, setUnits] = useState(10);
@@ -61,8 +66,8 @@ export function PricingPage() {
       if (res.status.state !== "synced") {
         setError(
           res.status.state === "offline" || res.status.state === "local-only"
-            ? "This report couldn't be saved to the cloud because you're offline or cloud sync is unavailable. Checkout is paused so your payment can be linked to the report. Reconnect and try again."
-            : `This report couldn't be saved to the cloud (${res.status.detail ?? "sync error"}). Checkout is paused so your payment can be linked to the report. Please try again.`,
+            ? "This inspection couldn't be saved online because you're offline or sync is unavailable. Checkout is paused so your payment can be linked to the report. Reconnect and try again."
+            : `This inspection couldn't be saved online (${res.status.detail ?? "sync error"}). Checkout is paused so your payment can be linked to the report. Please try again.`,
         );
         return;
       }
@@ -70,7 +75,7 @@ export function PricingPage() {
       const current = fresh.find((t) => t.id === report.id) ?? report;
       if (leaseCoverage(current, fresh).covered) {
         setReports(fresh);
-        setError("This report is already archived in the cloud, so there's nothing to buy for it.");
+        setError("This report already has saved online backup, so there's nothing to buy for it.");
         return;
       }
       window.location.assign(buildCheckoutUrl(checkoutUrl, `to_${report.id}`));
@@ -81,20 +86,26 @@ export function PricingPage() {
 
   return (
     <div className="stack">
-      <section className="hero card">
-        <h1>Pricing</h1>
-        <p>Simple flat fees for certified move-in and move-out condition reports.</p>
+      <section className="hero card stack">
+        <h1>Prices</h1>
+        <p>Simple flat fees for signed, tamper-evident move-in and move-out inspection reports.</p>
         <p className="muted small">
-          Flat fees are billed outside security deposits. LeaseLens never holds or deducts from security deposit funds.
+          {RETENTION_RULE_LINE} {TAMPER_EVIDENT_LINE}
         </p>
+        <p className="muted small">
+          Flat fees are billed outside security deposits. LeaseLens never holds your security deposit money.
+        </p>
+        <Link to="/sample-report" className="btn block">
+          See a Sample Report
+        </Link>
         {portfolioActive && pilot && (
           <p className="small">
-            <span className="badge plan">Verified Portfolio Plan active ({pilot.companyName})</span>
+            <span className="badge plan">Portfolio Plan active ({pilot.companyName})</span>
           </p>
         )}
         {paramReport && (
           <p className="small">
-            Archiving: <strong>{kindLabel(paramReport.kind)}</strong> · {paramReport.propertyAddress}
+            Backing up: <strong>{kindLabel(paramReport.kind)}</strong> · {paramReport.propertyAddress}
             {paramReport.unit ? ` · Unit ${paramReport.unit}` : ""}
           </p>
         )}
@@ -102,14 +113,14 @@ export function PricingPage() {
 
       <section className="card stack">
         <div className="row between">
-          <strong>Property managers &amp; multi-unit landlords</strong>
+          <strong>Landlords with multiple rentals</strong>
           {pilot && <span className="badge plan">{pilotCounterLabel(pilot)}</span>}
         </div>
         <p className="muted small">
-          Try 10 unit turnovers free before subscribing to the Portfolio Plan — no credit card or password required.
+          Try 10 inspections free before subscribing to the Portfolio Plan — no credit card or password required.
         </p>
         <Link to="/pilot" className="btn block">
-          {pilot ? "View your PMC 10-turnover pilot →" : "Start PMC 10-turnover free pilot →"}
+          {pilot ? "View your 10-inspection free pilot →" : "Start 10-inspection free pilot →"}
         </Link>
       </section>
 
@@ -130,6 +141,7 @@ export function PricingPage() {
               {p.highlight && <span className="badge best">{p.highlight}</span>}
               {p.id === "free" && <span className="badge draft">No card required</span>}
             </div>
+            {p.audience && <div className="audience-tag">{p.audience}</div>}
             <div className="row price-row">
               <span className="price">{p.priceLabel}</span>
               <span className="muted small">{p.cadence}</span>
@@ -174,8 +186,8 @@ export function PricingPage() {
             )}
 
             {p.id === "free" ? (
-              <Link to="/new" className="btn block">
-                Start free move-in inspection
+              <Link to="/new?kind=move-in" className="btn block">
+                Start Move-In Inspection
               </Link>
             ) : target.kind === "checkout" && p.checkoutUrl && oneTime ? (
               <div className="stack small">
@@ -195,13 +207,14 @@ export function PricingPage() {
                 ) : (
                   <div className="stack small">
                     <span className="muted">
-                      This report isn't saved on this device. Choose another report or open your report from Cloud Archive before buying.
+                      This inspection isn't saved on this device. Choose another report or restore it from Saved Online
+                      Backup before buying.
                     </span>
                     <Link to="/pricing" className="btn block">
                       Choose a different report
                     </Link>
                     <Link to="/archive" className="btn block">
-                      Open Cloud Archive
+                      Open Saved Online Backup
                     </Link>
                   </div>
                 )}
@@ -224,27 +237,27 @@ export function PricingPage() {
                 <span className="badge plan">
                   {paramCoverage?.archivedUntilUtc
                     ? archiveBadgeLabel(paramCoverage.archivedUntilUtc)
-                    : "Already archived"}
+                    : "Already backed up"}
                 </span>
                 <span className="muted">
-                  This report is already covered by the verified cloud archive
+                  This report is already covered by saved online backup
                   {paramCoverage?.viaLinkedLeasePack || paramReport?.paidPlan === "lease"
                     ? " (Full Lease Pack)"
                     : ""}
                   . No additional purchase is needed.
                 </span>
                 <Link to="/archive" className="btn block">
-                  Open Cloud Archive →
+                  Open Saved Online Backup →
                 </Link>
               </div>
             ) : target.kind === "setup-org" ? (
               <div className="stack small">
                 <Link to={PORTFOLIO_SETUP_PATH} className="btn primary block">
-                  Set up your organization to subscribe →
+                  Set up your team code to subscribe →
                 </Link>
                 <span className="muted">
-                  The Portfolio Plan is billed to your organization's org code. Create your free pilot organization (or
-                  connect an existing org code) first, then subscribe — no card is needed to set it up.
+                  The Portfolio Plan is billed to your team code. Create your free 10-inspection pilot (or connect an
+                  existing team code) first, then subscribe — no card is needed to set it up.
                 </span>
               </div>
             ) : target.kind === "pick-report" && oneTime && p.checkoutUrl ? (
@@ -273,10 +286,10 @@ export function PricingPage() {
                         setError("");
                       }}
                     >
-                      Choose a report to buy — {p.priceLabel}
+                      Choose a report to back up — {p.priceLabel}
                     </button>
                     <span className="muted">
-                      Pick the report this purchase archives, or create one first, so your payment is linked to it.
+                      Pick the inspection this purchase backs up, or start one first, so your payment is linked to it.
                     </span>
                   </>
                 )}
@@ -291,24 +304,24 @@ export function PricingPage() {
       })}
 
       <section className="card small">
-        <strong>Security deposit laws by state</strong>
+        <strong>Know your state's deposit laws — free guides for all 50 states.</strong>
         <p className="muted">
           Plain-English guides for all 50 states and DC: deposit limits, return deadlines, deductions, and penalties.{" "}
-          <a href="/security-deposits">Browse the state guides →</a>
+          <a href="/security-deposits">Read state guides →</a>
         </p>
       </section>
 
       <section className="card small">
-        <strong>Already have an archived report?</strong>
+        <strong>Already have a backed-up report?</strong>
         <p className="muted">
-          View your verified archive expiration dates or restore reports on another device.{" "}
-          <Link to="/archive">Open Cloud Archive →</Link>
+          View your online backup dates or restore reports on another phone.{" "}
+          <Link to="/archive">Open Saved Online Backup →</Link>
         </p>
       </section>
 
       <section className="card muted small">
-        Payments are processed securely by Stripe and verified server-side via webhook. Prices in USD. Promo codes can
-        be entered at checkout. Free users' on-device data is never deleted or expired.
+        Payments are processed securely by Stripe. Prices are in USD. Promo codes can be entered at checkout. Free
+        users' on-device data is never deleted or expired.
       </section>
     </div>
   );
@@ -325,20 +338,20 @@ function ReportPicker(props: {
   onCancel: () => void;
 }) {
   const { plan, reports, all } = props;
-  const planName = plan === "lease" ? "Full Lease Pack" : "Single Turnover Report";
+  const planName = plan === "lease" ? "Full Lease Pack" : "Single Inspection Report";
   return (
-    <div className="stack" aria-label={`Choose a report for the ${planName}`}>
-      <strong>Which report is this {planName} for?</strong>
+    <div className="stack" aria-label={`Choose an inspection for the ${planName}`}>
+      <strong>Which inspection is this {planName} for?</strong>
       <span className="muted">
         {plan === "lease"
-          ? "The Full Lease Pack archives the move-in and the linked move-out for one lease, including a move-out you create later."
-          : "The Single Turnover Report archives one move-in or move-out."}{" "}
-        We'll save the report to the cloud before opening Stripe checkout.
+          ? "The Full Lease Pack backs up the move-in and the linked move-out for one lease for 5 years, including a move-out you create later."
+          : "The Single Inspection Report backs up one move-in or move-out inspection for 5 years."}{" "}
+        We'll save the inspection online before opening Stripe checkout.
       </span>
       {reports === null ? (
-        <span className="muted">Loading reports on this phone…</span>
+        <span className="muted">Loading inspections on this phone…</span>
       ) : reports.length === 0 ? (
-        <span className="muted">No reports on this phone yet.</span>
+        <span className="muted">No inspections on this phone yet.</span>
       ) : (
         <div className="stack">
           {reports.map((r) => {
@@ -356,7 +369,7 @@ function ReportPicker(props: {
                   </div>
                 </div>
                 {cov.covered ? (
-                  <span className="badge plan">Archived</span>
+                  <span className="badge plan">Backed up</span>
                 ) : (
                   <button
                     type="button"
@@ -378,7 +391,7 @@ function ReportPicker(props: {
         </p>
       )}
       <Link to={`/new?next=pricing&plan=${plan}`} className="btn block">
-        Create a new report first →
+        Start a new inspection first →
       </Link>
       <button type="button" className="link muted" onClick={props.onCancel}>
         Cancel

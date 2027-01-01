@@ -14,6 +14,8 @@ export type PlanId = "free" | PaidPlanId;
 export interface Plan {
   id: PlanId;
   name: string;
+  /** Who this plan is best for (shown under the plan name). */
+  audience?: string;
   /** Price in US cents. For the portfolio plan this is the per-unit monthly price. */
   priceCents: number;
   priceLabel: string;
@@ -68,42 +70,46 @@ export function getPlans(links: Record<PaidPlanId, string> = paymentLinks()): Pl
   return [
     {
       id: "free",
-      name: "Free Pilot",
+      name: "Free First Inspection",
+      audience: "Try your first move-in free",
       priceCents: 0,
       priceLabel: "$0",
       cadence: "first move-in inspection",
       description: "Your first move-in inspection is free. No card required.",
-      features: ["Guided, timestamped, GPS-tagged photos", "SHA-256 photo hashes", "Two-party sign-off & PDF report"],
+      features: ["Guided, dated, GPS-tagged photos", "Tamper-evident digital photo fingerprints", "Signed by both sides & dated PDF report"],
     },
     {
       id: "turnover",
-      name: "Single Turnover Report",
+      name: "Single Inspection Report",
+      audience: "Best for renters",
       priceCents: 2500,
       priceLabel: "$25",
       cadence: "one-time",
-      description: "Certified PDF + cloud archive for one move-in or move-out.",
-      features: ["Certified condition report PDF", "Tamper-evident SHA-256 photo hashes", "Cloud evidence archive"],
+      description: "Signed PDF report + saved online backup for one move-in or move-out. Paid reports are backed up online for 5 years.",
+      features: ["Signed condition report PDF", "Tamper-evident digital photo fingerprints", "Saved online backup for 5 years"],
       checkoutUrl: links.turnover,
     },
     {
       id: "lease",
       name: "Full Lease Pack",
+      audience: "Best for one full lease",
       priceCents: 3900,
       priceLabel: "$39",
       cadence: "one-time",
-      description: "Both move-in and move-out verification for one lease.",
-      features: ["Move-in + move-out co-signed reports", "Side-by-side comparison", "Cloud evidence archive"],
+      description: "Move-in + move-out inspection reports with side-by-side comparison. Paid reports are backed up online for 5 years.",
+      features: ["Move-in + move-out signed PDFs", "Side-by-side room comparison", "Saved online backup for 5 years"],
       highlight: "Best value for one lease",
       checkoutUrl: links.lease,
     },
     {
       id: "portfolio",
-      name: "Portfolio Plan (Landlords & PMCs)",
+      name: "Portfolio Plan",
+      audience: "For landlords with multiple units",
       priceCents: PORTFOLIO_UNIT_CENTS,
       priceLabel: "$3.22",
       cadence: "per unit / month",
-      description: "Unlimited turnovers across your portfolio with automatic cloud archiving for every org report.",
-      features: ["Unlimited move-in / move-out turnovers", "Cloud archive while subscribed + 1 year after cancellation", "Team org code & multi-device Archive restore"],
+      description: "Unlimited inspections across your rentals with automatic saved online backup for every report.",
+      features: ["Unlimited move-in & move-out inspections", "Saved online backup while subscribed + 1 year after cancellation", "Team code & restore on any phone"],
       checkoutUrl: links.portfolio,
     },
   ];
@@ -137,7 +143,7 @@ export function stripUpgradeParams(href: string): string {
   return url.pathname + (url.searchParams.toString() ? "?" + url.searchParams.toString() : "") + url.hash;
 }
 
-export const UPGRADE_MESSAGE = "Payment received — your verified cloud archive activates automatically as soon as Stripe confirms!";
+export const UPGRADE_MESSAGE = "Payment received — your saved online backup activates automatically as soon as Stripe confirms!";
 
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 

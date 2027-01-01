@@ -15,10 +15,15 @@ import {
   refreshPilotOrg,
   type PilotOrg,
 } from "../lib/pilot";
+import { RETENTION_RULE_LINE, useDocumentTitle } from "../lib/siteConfig";
 import { kindLabel, type Turnover } from "../types";
 import { formatUtc } from "../lib/ids";
 
 export function ArchivePage() {
+  useDocumentTitle(
+    "Saved Online Backup — LeaseLens",
+    "Restore backed-up move-in and move-out inspection reports and photos on any phone using your invite code.",
+  );
   const navigate = useNavigate();
   const [localArchived, setLocalArchived] = useState<Turnover[]>([]);
   const [org, setOrg] = useState<PilotOrg | null>(() => readPilotOrg());
@@ -59,7 +64,7 @@ export function ArchivePage() {
       if (freshOrg) setOrg(freshOrg);
       setOrgReports(reports);
       if (!freshOrg && reports.length === 0) {
-        setRestoreErr("No archived reports found for that org code.");
+        setRestoreErr("No backed-up reports found for that team code.");
       }
     } finally {
       setLoadingOrg(false);
@@ -71,7 +76,7 @@ export function ArchivePage() {
     setRestoreErr("");
     const code = restoreCode.trim().toUpperCase();
     if (!code) {
-      setRestoreErr("Enter the report's invite code to restore it.");
+      setRestoreErr("Enter the inspection's invite code to restore it.");
       return;
     }
     setRestoring(true);
@@ -83,9 +88,9 @@ export function ArchivePage() {
       if (res.kind === "found") {
         navigate(`/t/${res.turnover.id}`);
       } else if (res.kind === "not-found") {
-        setRestoreErr("No cloud report matched that invite code (and turnover ID, if entered).");
+        setRestoreErr("No backed-up report matched that invite code (and inspection ID, if entered).");
       } else {
-        setRestoreErr(res.reason || "Could not restore report from cloud.");
+        setRestoreErr(res.reason || "Could not restore report.");
       }
     } finally {
       setRestoring(false);
@@ -100,7 +105,7 @@ export function ArchivePage() {
       if (res.kind === "found") {
         navigate(`/t/${res.turnover.id}`);
       } else {
-        setRestoreErr(res.kind === "not-found" ? "Report not found in cloud." : res.reason);
+        setRestoreErr(res.kind === "not-found" ? "Report not found." : res.reason);
       }
     } finally {
       setRestoring(false);
@@ -110,22 +115,21 @@ export function ArchivePage() {
   return (
     <div className="stack">
       <section className="hero card">
-        <h1>Cloud Archive</h1>
+        <h1>Saved Online Backup</h1>
         <p>
-          Server-verified long-term cloud storage for paid condition reports and photos. Restore any archived report on
-          any phone using its invite code or your Portfolio org code.
+          Restore any backed-up inspection report and its photos on any phone using its invite code or your Portfolio
+          team code.
         </p>
         <p className="muted small">
-          One-time reports ($25 / $39) are archived for <strong>5 years</strong>. Portfolio Plan reports stay archived
-          while subscribed plus <strong>1 year after cancellation</strong>. Free users' local device data is never
-          deleted or expired.
+          {RETENTION_RULE_LINE} On the Portfolio Plan, reports stay backed up while subscribed plus{" "}
+          <strong>1 year after cancellation</strong>. Free users' on-device data is never deleted or expired.
         </p>
       </section>
 
       <form className="card stack" onSubmit={onRestore}>
         <h2>Restore a report on this device</h2>
         <p className="muted small">
-          Restores the full sealed report, signatures, and hashed photos from the cloud.
+          Restores the full signed report, signatures, and fingerprinted photos.
         </p>
         <label className="field">
           Invite code *
@@ -137,25 +141,25 @@ export function ArchivePage() {
           />
         </label>
         <label className="field">
-          Turnover ID <span className="opt">(optional)</span>
+          Inspection ID <span className="opt">(optional)</span>
           <input
             value={restoreId}
             onChange={(e) => setRestoreId(e.target.value.trim())}
-            placeholder="UUID from your report (optional)"
+            placeholder="ID from your report (optional)"
           />
         </label>
         {restoreErr && <p className="error">{restoreErr}</p>}
         <button type="submit" className="btn primary block" disabled={restoring}>
-          {restoring ? "Restoring from cloud…" : "Restore report & photos"}
+          {restoring ? "Restoring…" : "Restore report & photos"}
         </button>
       </form>
 
       <section className="stack">
-        <h2>Archived reports on this device</h2>
+        <h2>Backed-up reports on this device</h2>
         {localArchived.length === 0 ? (
           <div className="card muted small">
-            No server-verified archived reports on this device yet.{" "}
-            <Link to="/pricing">See archive plans →</Link>
+            No backed-up reports on this device yet.{" "}
+            <Link to="/pricing">See Prices →</Link>
           </div>
         ) : (
           localArchived.map((t) => (
@@ -170,7 +174,7 @@ export function ArchivePage() {
                 )}
               </div>
               <div className="muted small">
-                {kindLabel(t.kind)} · Code {t.inviteCode} · {t.seal ? "Sealed" : "Draft"} · Updated{" "}
+                {kindLabel(t.kind)} · Code {t.inviteCode} · {t.seal ? "Signed & locked" : "Draft"} · Updated{" "}
                 {formatUtc(t.updatedAtUtc)}
               </div>
             </Link>
@@ -180,7 +184,7 @@ export function ArchivePage() {
 
       <section className="card stack">
         <div className="row between">
-          <h2>Portfolio / Org Cloud Archive</h2>
+          <h2>Portfolio / Team Backup</h2>
           {org && isActivePortfolioOrg(org) && <span className="badge plan">Portfolio active</span>}
         </div>
         <form className="row" onSubmit={onLookupOrg}>
@@ -188,7 +192,7 @@ export function ArchivePage() {
             value={orgCodeInput}
             onChange={(e) => setOrgCodeInput(e.target.value.toUpperCase())}
             placeholder="PMC-XXXXXXXX"
-            aria-label="Org code"
+            aria-label="Team code"
           />
           <button type="submit" className="btn" disabled={loadingOrg || !orgCodeInput.trim()}>
             {loadingOrg ? "Loading…" : "Load"}
@@ -207,7 +211,7 @@ export function ArchivePage() {
                 </div>
                 <div className="muted">
                   {kindLabel(item.kind)} · {item.photoCount} photo{item.photoCount === 1 ? "" : "s"} · Code{" "}
-                  {item.inviteCode} · {item.sealedAtUtc ? "Sealed" : "Draft"}
+                  {item.inviteCode} · {item.sealedAtUtc ? "Signed & locked" : "Draft"}
                 </div>
                 <button
                   type="button"
@@ -223,8 +227,8 @@ export function ArchivePage() {
         ) : (
           <p className="muted small">
             {loadingOrg
-              ? "Checking org cloud archive…"
-              : "Enter your PMC org code to list and restore every archived report across your portfolio."}
+              ? "Checking team backup…"
+              : "Enter your team code to list and restore every backed-up report across your rentals."}
           </p>
         )}
       </section>

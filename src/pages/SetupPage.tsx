@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useRole } from "../components/roleContext";
+import { useDocumentTitle } from "../lib/siteConfig";
 import { DEFAULT_ROOMS, type Room, type Turnover, type TurnoverKind } from "../types";
 import { inviteCode, nowUtc, uuid } from "../lib/ids";
 import { getTurnover, listTurnovers, saveTurnover } from "../lib/storage";
@@ -11,6 +12,10 @@ import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
 import { pricingReturnPath } from "../lib/checkoutLink";
 
 export function SetupPage() {
+  useDocumentTitle(
+    "Start an Inspection — LeaseLens",
+    "Start a free guided move-in or move-out rental inspection on your phone.",
+  );
   const { role } = useRole();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -172,8 +177,8 @@ export function SetupPage() {
 
   return (
     <form className="stack" onSubmit={submit}>
-      <h1>New turnover</h1>
-      <p className="muted small">Creating as {role === "tenant" ? "Renter" : "Landlord / PMC"}.</p>
+      <h1>{kind === "move-out" ? "Start Move-Out Inspection" : "Start Move-In Inspection"}</h1>
+      <p className="muted small">Creating as {role === "tenant" ? "Renter" : "Landlord"}.</p>
 
       {isFromGuide && (
         <div className="card small">
@@ -187,7 +192,7 @@ export function SetupPage() {
       {pilot && (
         <div className="card pilot-bar stack small">
           <div className="row between">
-            <strong>{pilot.companyName} · {portfolioActive ? "Portfolio Plan" : "PMC Pilot"}</strong>
+            <strong>{pilot.companyName} · {portfolioActive ? "Portfolio Plan" : "Landlord Pilot"}</strong>
             <span className={`badge ${portfolioActive || pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
               {portfolioActive ? "Active · Unlimited" : pilotCounterLabel(pilot)}
             </span>
@@ -195,7 +200,7 @@ export function SetupPage() {
           {pilotExhausted && (
             <div className="stack">
               <span className="muted">
-                All 10 free pilot turnovers are used. Turnovers already underway are not blocked.
+                All 10 free pilot inspections are used. Inspections already underway are not blocked.
               </span>
               <a
                 href={buildCheckoutUrl(paymentLinks().portfolio, `org_${pilot.orgCode}`)}
@@ -209,7 +214,7 @@ export function SetupPage() {
         </div>
       )}
 
-      <div className="segmented" role="group" aria-label="Turnover type">
+      <div className="segmented" role="group" aria-label="Inspection type">
         <button type="button" className={kind === "move-in" ? "active" : ""} onClick={() => setKind("move-in")}>
           Move-In
         </button>
@@ -264,19 +269,19 @@ export function SetupPage() {
         </label>
       </div>
       <label className="field">
-        Landlord / PMC name *
+        Landlord name *
         <input value={f.landlordName} onChange={set("landlordName")} autoComplete="off" />
       </label>
       <label className="field">
-        Landlord / PMC email <span className="opt">(optional)</span>
+        Landlord email <span className="opt">(optional)</span>
         <input type="email" inputMode="email" value={f.landlordEmail} onChange={set("landlordEmail")} />
       </label>
       <label className="field">
-        Tenant name *
+        Renter name *
         <input value={f.tenantName} onChange={set("tenantName")} autoComplete="off" />
       </label>
       <label className="field">
-        Tenant email <span className="opt">(optional)</span>
+        Renter email <span className="opt">(optional)</span>
         <input type="email" inputMode="email" value={f.tenantEmail} onChange={set("tenantEmail")} />
       </label>
 
@@ -313,7 +318,7 @@ export function SetupPage() {
       </button>
       {pilotExhausted && (
         <p className="muted small">
-          Already have an inspection in progress? <Link to="/">Open your turnovers</Link> — nothing in progress is locked.
+          Already have an inspection in progress? <Link to="/">Open My Inspections</Link> — nothing in progress is locked.
         </p>
       )}
     </form>

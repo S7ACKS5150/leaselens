@@ -5,15 +5,23 @@ import type { Turnover } from "../types";
 import { kindLabel } from "../types";
 import { formatUtc } from "../lib/ids";
 import { useRole } from "../components/roleContext";
-import { isSupabaseConfigured } from "../lib/supabase";
 import { buildCheckoutUrl, paymentLinks } from "../lib/billing";
 import { archiveBadgeLabel, leaseCoverage } from "../lib/archive";
 import { isActivePortfolioOrg, PILOT_CHANGED_EVENT, pilotCounterLabel, readPilotOrg, refreshPilotOrg, type PilotOrg } from "../lib/pilot";
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
+  NEUTRAL_EXPLANATION,
+  RETENTION_RULE_LINE,
+  TAMPER_EVIDENT_LINE,
+  useDocumentTitle,
+} from "../lib/siteConfig";
 
 export function HomePage() {
+  useDocumentTitle(DEFAULT_TITLE, DEFAULT_DESCRIPTION);
   const [items, setItems] = useState<Turnover[] | null>(null);
   const [pilot, setPilot] = useState<PilotOrg | null>(() => readPilotOrg());
-  const { role } = useRole();
+  const { role, setRole } = useRole();
   const navigate = useNavigate();
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState("");
@@ -40,39 +48,139 @@ export function HomePage() {
 
   return (
     <div className="stack">
-      <section className="hero card">
-        <h1>Neutral move-in & move-out proof</h1>
+      {/* 1. Headline + sub-headline + Renter/Landlord toggle */}
+      <section className="hero card stack">
+        <div className="role-inline" role="group" aria-label="Switch renter or landlord view">
+          <button type="button" className={role === "tenant" ? "active" : ""} onClick={() => setRole("tenant")}>
+            Renter
+          </button>
+          <button type="button" className={role === "landlord" ? "active" : ""} onClick={() => setRole("landlord")}>
+            Landlord
+          </button>
+        </div>
+        <h1>
+          {role === "tenant"
+            ? "Protect your security deposit — photo proof fingerprinted with the same technology that secures Bitcoin"
+            : "Document your rental's condition — no deposit disputes"}
+        </h1>
         <p>
-          Guided, timestamped, GPS-tagged photos hashed with SHA-256 on your phone, signed by both tenant and
-          landlord/PMC.
+          Take guided photos when you move in and move out. Both sides sign. You get a dated PDF report that shows
+          exactly what condition the place was in.
         </p>
-        <p className="muted small">
-          You're viewing as <strong>{role === "tenant" ? "Renter" : "Landlord / PMC"}</strong>. LeaseLens never holds or
-          touches security deposit funds.
-        </p>
-        <Link to="/new" className="btn primary block">
-          + New turnover
+
+        {/* 2. Two big buttons + smaller Join with a Code */}
+        <div className="stack">
+          <Link to="/new?kind=move-in" className="btn primary block big">
+            Start Move-In Inspection
+          </Link>
+          <Link to="/new?kind=move-out" className="btn amber block big">
+            Start Move-Out Inspection
+          </Link>
+          <Link to="/join" className="btn block">
+            Join with a Code
+          </Link>
+        </div>
+      </section>
+
+      {/* 3. How it works — 3 steps with icons */}
+      <section className="card stack">
+        <h2>How it works</h2>
+        <ol className="steps-list">
+          <li>
+            <span className="step-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+            </span>
+            <div>
+              <strong>1. Take guided room-by-room photos.</strong>
+              <div className="muted small">Capture every room on your phone with dates, notes, and optional GPS.</div>
+            </div>
+          </li>
+          <li>
+            <span className="step-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+              </svg>
+            </span>
+            <div>
+              <strong>2. The other side reviews and signs.</strong>
+              <div className="muted small">Share your invite code so both sides can review the photos and sign.</div>
+            </div>
+          </li>
+          <li>
+            <span className="step-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </span>
+            <div>
+              <strong>3. Get your dated PDF report.</strong>
+              <div className="muted small">Download a signed, tamper-evident PDF you can keep or share anytime.</div>
+            </div>
+          </li>
+        </ol>
+        <p className="muted small">{NEUTRAL_EXPLANATION}</p>
+        <p className="muted small">{TAMPER_EVIDENT_LINE}</p>
+        <details className="muted small">
+          <summary>How it works / security</summary>
+          <p>
+            When you take a photo, your phone creates a unique digital fingerprint using SHA-256 (the same math that
+            secures Bitcoin) — each photo gets a digital fingerprint so it can't be altered later.
+          </p>
+        </details>
+      </section>
+
+      {/* 4. See a Sample Report */}
+      <Link to="/sample-report" className="btn block">
+        See a Sample Report
+      </Link>
+
+      {/* 5. Pricing summary */}
+      <section className="card stack">
+        <strong>First inspection free — no card required.</strong>
+        <p className="small">$25 one report · $39 move-in + move-out.</p>
+        <p className="muted small">{RETENTION_RULE_LINE}</p>
+        <Link to="/pricing" className="btn block">
+          See Prices
         </Link>
       </section>
 
-      {pilot ? (
+      {/* 6. Link to State Rules */}
+      <section className="card small">
+        <strong>Know your state's deposit laws — free guides for all 50 states.</strong>
+        <p className="muted">
+          Plain-English deposit limits, return deadlines, deductions, and penalties for all 50 states and DC.{" "}
+          <a href="/security-deposits">Read state guides →</a>
+        </p>
+      </section>
+
+      {/* Pilot status bar if active */}
+      {pilot && (
         <section className="card pilot-bar stack small">
           <div className="row between">
-            <strong>{pilot.companyName} · {isActivePortfolioOrg(pilot) ? "Portfolio Plan" : "PMC Pilot"}</strong>
+            <strong>
+              {pilot.companyName} · {isActivePortfolioOrg(pilot) ? "Portfolio Plan" : "Landlord Pilot"}
+            </strong>
             <span className={`badge ${isActivePortfolioOrg(pilot) || pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
               {isActivePortfolioOrg(pilot) ? "Active · Unlimited" : pilotCounterLabel(pilot)}
             </span>
           </div>
           {isActivePortfolioOrg(pilot) ? (
             <div className="row between">
-              <span className="muted">Cloud archive active for all org reports</span>
+              <span className="muted">Saved online backup active for all reports</span>
               <Link to="/archive" className="link">
-                Open Archive →
+                Open Backup →
               </Link>
             </div>
           ) : pilot.freeTurnoversRemaining === 0 ? (
             <div className="row between">
-              <span className="muted">Free pilot used — existing turnovers stay unlocked.</span>
+              <span className="muted">Free pilot used — existing inspections stay unlocked.</span>
               <a
                 href={buildCheckoutUrl(paymentLinks().portfolio, `org_${pilot.orgCode}`)}
                 className="link"
@@ -83,30 +191,19 @@ export function HomePage() {
             </div>
           ) : (
             <div className="row between">
-              <span className="muted">Org code {pilot.orgCode}</span>
+              <span className="muted">Team code {pilot.orgCode}</span>
               <Link to="/pilot" className="link">
                 Pilot details →
               </Link>
             </div>
           )}
         </section>
-      ) : (
-        <Link to="/pilot" className="upgrade-cta small">
-          <span>Manage multiple rentals? Try 10 unit turnovers free (PMC Pilot)</span>
-          <strong>Start pilot →</strong>
-        </Link>
       )}
 
-      {!isActivePortfolioOrg(pilot) && (
-        <Link to="/pricing" className="upgrade-cta small">
-          <span>First move-in inspection is free · 5-year cloud archive from $25</span>
-          <strong>See pricing →</strong>
-        </Link>
-      )}
-
+      {/* 7. My Inspections */}
       <section className="stack">
         <div className="row between">
-          <h2>Your turnovers</h2>
+          <h2>My Inspections</h2>
           <button className="link" onClick={() => fileRef.current?.click()}>
             Import file
           </button>
@@ -121,7 +218,7 @@ export function HomePage() {
         {msg && <p className="error">{msg}</p>}
         {items === null && <p className="muted">Loading…</p>}
         {items && items.length === 0 && (
-          <div className="card muted">No turnovers yet. Create one, or join one with an invite code.</div>
+          <div className="card muted">No inspections yet. Your first one is free.</div>
         )}
         {items?.map((t) => {
           const photos = t.rooms.reduce((n, r) => n + r.photos.length, 0);
@@ -132,7 +229,7 @@ export function HomePage() {
                   {t.propertyAddress}
                   {t.unit ? ` · Unit ${t.unit}` : ""}
                 </strong>
-                <span className={`badge ${t.seal ? "sealed" : "draft"}`}>{t.seal ? "Sealed" : "Draft"}</span>
+                <span className={`badge ${t.seal ? "sealed" : "draft"}`}>{t.seal ? "Signed & locked" : "Draft"}</span>
               </div>
               {leaseCoverage(t, items ?? []).covered && leaseCoverage(t, items ?? []).archivedUntilUtc && (
                 <div>
@@ -143,7 +240,7 @@ export function HomePage() {
                 {kindLabel(t.kind)} · {t.rooms.length} rooms · {photos} photos · {t.signatures.length}/2 signatures
               </div>
               <div className="muted small">
-                Code {t.inviteCode} · Updated {formatUtc(t.updatedAtUtc)}
+                Invite code {t.inviteCode} · Updated {formatUtc(t.updatedAtUtc)}
               </div>
             </Link>
           );
@@ -159,7 +256,7 @@ export function HomePage() {
                 <button
                   className="link danger"
                   onClick={async () => {
-                    if (confirm("Delete this turnover from this device?")) {
+                    if (confirm("Delete this inspection from this device?")) {
                       await deleteTurnover(t.id);
                       refresh();
                     }
@@ -173,25 +270,20 @@ export function HomePage() {
         )}
       </section>
 
-      <section className="card small">
-        <strong>Cloud Archive &amp; restore</strong>
-        <p className="muted">
-          Restore verified archived reports and photos on any device with your invite code or org code.{" "}
-          <Link to="/archive">Open Cloud Archive →</Link>
-        </p>
-      </section>
-
-      <section className="card small">
-        <strong>Security deposit laws by state</strong>
-        <p className="muted">
-          Plain-English guides for all 50 states and DC: deposit limits, return deadlines, deductions, and penalties.{" "}
-          <a href="/security-deposits">Browse the state guides →</a>
-        </p>
-      </section>
-
-      <section className="card muted small">
-        Storage: on-device (IndexedDB){isSupabaseConfigured() ? " · Supabase configured" : ""}. Install LeaseLens from
-        your browser menu ("Add to Home Screen") to use it like an app.
+      <section className="card small stack">
+        <div>
+          <strong>Saved online backup &amp; restore</strong>
+          <p className="muted">
+            Restore a backed-up report and photos on any phone with your invite code.{" "}
+            <Link to="/archive">Open Saved Online Backup →</Link>
+          </p>
+        </div>
+        {!pilot && (
+          <div>
+            <strong>Manage multiple rentals?</strong>{" "}
+            <Link to="/pilot">Try 10 inspections free →</Link>
+          </div>
+        )}
       </section>
     </div>
   );

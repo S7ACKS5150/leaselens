@@ -7,6 +7,7 @@ import { DEFAULT_ROOMS, kindLabel, type Role, type Room, type Turnover } from ".
 import { nowUtc, uuid } from "../lib/ids";
 import { useRole } from "../components/roleContext";
 import { trackEvent } from "../lib/analytics";
+import { useDocumentTitle } from "../lib/siteConfig";
 
 function recordLocalAcceptance(t: Turnover, joiningRole: Role): Turnover {
   const now = nowUtc();
@@ -21,6 +22,10 @@ function recordLocalAcceptance(t: Turnover, joiningRole: Role): Turnover {
 }
 
 export function JoinPage() {
+  useDocumentTitle(
+    "Join with a Code — LeaseLens",
+    "Enter an 8-character invite code from your renter or landlord to review inspection photos and sign.",
+  );
   const { code } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -64,7 +69,7 @@ export function JoinPage() {
         }
         if (local) return navigate(`/t/${local.id}`, { replace: true });
         setManual(c);
-        setMsg(res.kind === "not-found" ? "No cloud turnover found for that invite code." : `Cloud unavailable: ${res.reason}`);
+        setMsg(res.kind === "not-found" ? "No inspection found online for that invite code." : `Cloud unavailable: ${res.reason}`);
       } else if (local) {
         navigate(`/t/${local.id}`, { replace: true });
       } else {
@@ -152,15 +157,16 @@ export function JoinPage() {
     else
       setMsg(
         isCloudConfigured()
-          ? "No turnover with that code found in the cloud or on this device."
-          : "No turnover with that code on this device. Open the full invite link sent by the other party, or import their JSON file from the home screen.",
+          ? "No inspection with that code was found online or on this device."
+          : "No inspection with that code on this device. Open the full invite link sent by the other person, or import their file from My Inspections.",
       );
   };
 
   return (
     <div className="stack">
-      <h1>Join a turnover</h1>
-      {busy && <div className="card muted small">Syncing turnover from cloud…</div>}
+      <h1>Join with a Code</h1>
+      <p className="muted small">An invite code is an 8-character code created when someone starts an inspection — the renter or landlord shares it with the other person so they can join, review the photos, and sign.</p>
+      {busy && <div className="card muted small">Loading inspection…</div>}
       {payload ? (
         <div className="card stack">
           <strong>
@@ -168,19 +174,19 @@ export function JoinPage() {
             {payload.unit ? ` Unit ${payload.unit}` : ""}
           </strong>
           <div className="muted small">
-            Invite code {payload.code} · Landlord/PMC: {payload.landlordName} · Tenant: {payload.tenantName}
+            Invite code {payload.code} · Landlord: {payload.landlordName} · Renter: {payload.tenantName}
           </div>
           <div className="muted small">
-            Joining as {effectiveRole === "tenant" ? "Renter" : "Landlord / PMC"} (switch in top bar if needed).
+            Joining as {effectiveRole === "tenant" ? "Renter" : "Landlord"} (switch in top bar if needed).
           </div>
           <button className="btn primary block" onClick={accept} disabled={busy}>
-            Accept & open turnover
+            Accept & open inspection
           </button>
         </div>
       ) : (
         <div className="card stack">
           <label className="field">
-            Invite code
+            Invite code <span className="opt">(share this code with the other person so they can join and sign)</span>
             <input value={manual} onChange={(e) => setManual(e.target.value.toUpperCase())} placeholder="e.g. K7M9P2Q4" />
           </label>
           <button className="btn primary block" onClick={lookup} disabled={busy}>
