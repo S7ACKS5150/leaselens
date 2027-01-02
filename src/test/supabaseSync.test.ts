@@ -232,7 +232,7 @@ describe("sync + invite-code cloud pull (mocked client)", () => {
     await saveTurnover(landlordCopy);
     const res = await syncTurnover(landlordCopy.id);
     expect(res.status.state).toBe("synced");
-    expect(res.status.label).toBe("Synced to cloud");
+    expect(res.status.label).toBe("Saved online");
     expect(cloud.calls.map((c) => c.fn)).toEqual(["ll_push_turnover", "ll_push_turnover"]);
     expect(cloud.objects.size).toBe(1);
 

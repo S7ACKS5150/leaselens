@@ -29,7 +29,7 @@ export function ContactPage() {
         )}
         <p className="muted">
           If you're writing about a specific inspection or a data deletion request, include the inspection's 8-character
-          invite code (or your organization code). Please never send payment card numbers by email.
+          invite code (or your team code). Please never send payment card numbers by email.
         </p>
       </section>
     </div>

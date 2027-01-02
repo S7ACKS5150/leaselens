@@ -121,8 +121,7 @@ export function ArchivePage() {
           team code.
         </p>
         <p className="muted small">
-          {RETENTION_RULE_LINE} On the Portfolio Plan, reports stay backed up while subscribed plus{" "}
-          <strong>1 year after cancellation</strong>. Free users' on-device data is never deleted or expired.
+          {RETENTION_RULE_LINE} Free users' on-device data is never deleted or expired.
         </p>
       </section>
 
@@ -191,7 +190,7 @@ export function ArchivePage() {
           <input
             value={orgCodeInput}
             onChange={(e) => setOrgCodeInput(e.target.value.toUpperCase())}
-            placeholder="PMC-XXXXXXXX"
+            placeholder="Your team code"
             aria-label="Team code"
           />
           <button type="submit" className="btn" disabled={loadingOrg || !orgCodeInput.trim()}>

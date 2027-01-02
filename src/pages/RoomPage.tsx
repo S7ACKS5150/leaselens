@@ -28,7 +28,7 @@ export function RoomPage() {
 
   const onFiles = async (files: FileList | null) => {
     if (!files || files.length === 0 || locked) return;
-    setStatus("Hashing & saving…");
+    setStatus("Saving photos…");
     const gps = useGps ? await captureGps() : null;
     const added: EvidencePhoto[] = [];
     for (const file of Array.from(files)) {
@@ -60,7 +60,7 @@ export function RoomPage() {
       void trackEvent("photos_added", { turnoverId: t.id, props: { count: added.length } });
     }
     setNotes("");
-    setStatus(added.length ? `Saved ${added.length} photo${added.length === 1 ? "" : "s"} with SHA-256` : "");
+    setStatus(added.length ? `Saved ${added.length} photo${added.length === 1 ? "" : "s"} with a digital fingerprint` : "");
     if (cameraRef.current) cameraRef.current.value = "";
     if (libraryRef.current) libraryRef.current.value = "";
   };

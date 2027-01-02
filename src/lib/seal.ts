@@ -56,7 +56,7 @@ export function hasBothSignatures(t: Turnover): boolean {
 /** Compute the combined SHA-256 report seal. Requires both signatures. */
 export async function computeReportSeal(t: Turnover, sealedAtUtc = new Date().toISOString()): Promise<Seal> {
   if (!hasBothSignatures(t)) {
-    throw new Error("Both tenant and landlord/PMC signatures are required to seal the report.");
+    throw new Error("Both the renter and the landlord need to sign before the report can be locked.");
   }
   const payload = canonicalStringify(buildReportPayload(t));
   const sigHashes = [...t.signatures].map((s) => s.sha256).sort().join("|");

@@ -113,10 +113,10 @@ export function SetupPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pilotExhausted) {
-      return setError("All 10 free pilot turnovers are used. Upgrade to the Portfolio Plan to create more turnovers.");
+      return setError("All 10 free pilot inspections are used. Upgrade to the Portfolio Plan to create more inspections.");
     }
     if (!f.propertyAddress.trim()) return setError("Property address is required.");
-    if (!f.landlordName.trim() || !f.tenantName.trim()) return setError("Landlord/PMC and tenant names are required.");
+    if (!f.landlordName.trim() || !f.tenantName.trim()) return setError("Landlord and renter names are required.");
     const linked = kind === "move-out" && linkedMoveInId ? moveIns.find((m) => m.id === linkedMoveInId) : undefined;
     const roomNames = linked ? linked.rooms.map((r) => r.name) : [...DEFAULT_ROOMS, ...customRooms];
     const rooms: Room[] = roomNames.map((name) => ({
@@ -192,7 +192,7 @@ export function SetupPage() {
       {pilot && (
         <div className="card pilot-bar stack small">
           <div className="row between">
-            <strong>{pilot.companyName} · {portfolioActive ? "Portfolio Plan" : "Landlord Pilot"}</strong>
+            <strong>{pilot.companyName} · {portfolioActive ? "Portfolio Plan" : "10-Inspection Free Pilot"}</strong>
             <span className={`badge ${portfolioActive || pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
               {portfolioActive ? "Active · Unlimited" : pilotCounterLabel(pilot)}
             </span>

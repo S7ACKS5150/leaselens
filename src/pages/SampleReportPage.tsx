@@ -278,6 +278,9 @@ export function SampleReportPage() {
       </section>
 
       <div className="stack">
+        <a href="/leaselens-sample-report.pdf" className="btn block" target="_blank" rel="noopener">
+          Open the sample report as a PDF
+        </a>
         <Link to="/new?kind=move-in" className="btn primary block big">
           Start Move-In Inspection
         </Link>

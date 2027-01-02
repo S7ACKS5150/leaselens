@@ -69,7 +69,7 @@ export function JoinPage() {
         }
         if (local) return navigate(`/t/${local.id}`, { replace: true });
         setManual(c);
-        setMsg(res.kind === "not-found" ? "No inspection found online for that invite code." : `Cloud unavailable: ${res.reason}`);
+        setMsg(res.kind === "not-found" ? "No inspection found online for that invite code." : `Couldn't reach online storage: ${res.reason}`);
       } else if (local) {
         navigate(`/t/${local.id}`, { replace: true });
       } else {

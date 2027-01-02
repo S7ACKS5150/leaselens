@@ -44,12 +44,11 @@ export function TermsPage() {
       <section className="card stack small">
         <h2>Codes, backups &amp; your responsibility</h2>
         <p>
-          LeaseLens does not use accounts or passwords. Keep your invite code (and organization code, if you use one)
+          LeaseLens does not use accounts or passwords. Keep your invite code (and team code, if you use one)
           safe — anyone who has an inspection's invite code can open that inspection.
         </p>
         <p>
-          {RETENTION_RULE_LINE} On the Portfolio Plan, reports stay backed up online while your subscription is active
-          plus 1 year after cancellation. Free users' local data on their phone is never deleted by LeaseLens.
+          {RETENTION_RULE_LINE} Free users' local data on their phone is never deleted by LeaseLens.
         </p>
         <p>
           Questions? Visit our <Link to="/contact">Contact</Link> page or read our{" "}

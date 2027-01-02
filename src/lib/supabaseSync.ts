@@ -82,7 +82,7 @@ const listeners = new Set<() => void>();
 export function statusLabel(state: SyncState): string {
   switch (state) {
     case "synced":
-      return "Synced to cloud";
+      return "Saved online";
     case "syncing":
       return "Syncing…";
     case "offline":
@@ -107,7 +107,7 @@ export function getSyncStatus(id: string): SyncStatus {
     }
     return s;
   }
-  if (!getSupabaseClient()) return { state: "local-only", label: statusLabel("local-only"), detail: "Cloud sync not configured" };
+  if (!getSupabaseClient()) return { state: "local-only", label: statusLabel("local-only"), detail: "Online saving is not available right now" };
   if (!isOnline()) return { state: "offline", label: statusLabel("offline") };
   return { state: "syncing", label: statusLabel("syncing"), detail: "Not synced yet" };
 }
@@ -377,7 +377,7 @@ export async function fromCloudSnapshot(
   }
 
   if (t.seal && !(await verifyReportSeal(t))) {
-    throw new IntegrityError("Pulled report seal does not verify — the cloud copy may have been altered");
+    throw new IntegrityError("The online copy's fingerprint does not match — it may have been altered");
   }
   return t;
 }
@@ -581,7 +581,7 @@ const fetchTransport: StorageTransport = {
   },
   async download(path, invite) {
     const { url, key } = storageBase();
-    if (!url) throw new Error("Supabase URL not configured");
+    if (!url) throw new Error("Online saving is not available right now");
     // Supabase's Smart CDN caches successful downloads by URL and ignores custom request
     // headers in its cache key, so a cached copy could otherwise be served to a later
     // request that lacks the matching invite header. A fresh random query parameter per
@@ -649,7 +649,7 @@ export function syncTurnover(id: string): Promise<SyncResult> {
 async function doSync(id: string): Promise<SyncResult> {
   const client = getSupabaseClient();
   if (!client) {
-    setStatus(id, "local-only", "Cloud sync not configured");
+    setStatus(id, "local-only", "Online saving is not available right now");
     return { status: getSyncStatus(id), turnover: await getTurnover(id) };
   }
   if (!isOnline()) {
@@ -658,7 +658,7 @@ async function doSync(id: string): Promise<SyncResult> {
   }
   const local = await getTurnover(id);
   if (!local) {
-    setStatus(id, "error", "Turnover not found on this device");
+    setStatus(id, "error", "Inspection not found on this device");
     return { status: getSyncStatus(id) };
   }
   setStatus(id, "syncing");
@@ -736,7 +736,7 @@ async function pullSnapshot(snap: CloudSnapshot | null): Promise<PullOutcome> {
 /** Accept an invite in the cloud (records participant acceptance) and pull the merged turnover. */
 export async function acceptInviteInCloud(invite: string, role?: Role): Promise<PullOutcome> {
   const client = getSupabaseClient();
-  if (!client) return { kind: "unavailable", reason: "Cloud sync not configured" };
+  if (!client) return { kind: "unavailable", reason: "Online saving is not available right now" };
   if (!isOnline()) return { kind: "unavailable", reason: "Offline" };
   const code = invite.trim().toUpperCase();
   if (!code) return { kind: "not-found" };
@@ -760,7 +760,7 @@ export async function acceptInviteInCloud(invite: string, role?: Role): Promise<
 
 export async function pullTurnoverByInvite(code: string): Promise<PullOutcome> {
   const client = getSupabaseClient();
-  if (!client) return { kind: "unavailable", reason: "Cloud sync not configured" };
+  if (!client) return { kind: "unavailable", reason: "Online saving is not available right now" };
   if (!isOnline()) return { kind: "unavailable", reason: "Offline" };
   try {
     const { data, error } = await client.rpc("ll_pull_by_invite", { p_invite: code.trim().toUpperCase() });
@@ -774,7 +774,7 @@ export async function pullTurnoverByInvite(code: string): Promise<PullOutcome> {
 /** Pull a full turnover from the cloud by turnover id + invite code. */
 export async function pullTurnoverById(id: string, invite: string): Promise<PullOutcome> {
   const client = getSupabaseClient();
-  if (!client) return { kind: "unavailable", reason: "Cloud sync not configured" };
+  if (!client) return { kind: "unavailable", reason: "Online saving is not available right now" };
   if (!isOnline()) return { kind: "unavailable", reason: "Offline" };
   try {
     const { data, error } = await client.rpc("ll_pull_turnover", { p_id: id, p_invite: invite.trim().toUpperCase() });

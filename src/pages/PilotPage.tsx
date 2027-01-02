@@ -216,8 +216,8 @@ export function PilotPage() {
               <input
                 value={existingCode}
                 onChange={(e) => setExistingCode(e.target.value.toUpperCase())}
-                placeholder="PMC-XXXXXXXX"
-                aria-label="Existing pilot org code"
+                placeholder="Your team code"
+                aria-label="Existing team code"
               />
               <button type="submit" className="btn" disabled={busy || !existingCode.trim()}>
                 Connect

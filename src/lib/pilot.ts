@@ -143,7 +143,7 @@ export async function signupPilotOrg(input: PilotSignupInput): Promise<PilotOrg>
 
   const client = getSupabaseClient();
   if (!client) {
-    throw new Error("Cloud connection is required to create a PMC pilot organization.");
+    throw new Error("An internet connection is required to start the free pilot. Please check your connection and try again.");
   }
 
   const { data, error } = await client.rpc("ll_pilot_signup", {

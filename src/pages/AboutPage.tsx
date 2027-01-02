@@ -4,7 +4,7 @@ import { NEUTRAL_EXPLANATION, TAMPER_EVIDENT_LINE, useDocumentTitle } from "../l
 export function AboutPage() {
   useDocumentTitle(
     "About — LeaseLens",
-    "Why LeaseLens was built: neutral, tamper-evident move-in and move-out photo proof so security deposit disputes become facts.",
+    "Why LeaseLens was built: tamper-evident move-in and move-out photo proof so security deposit disputes become facts.",
   );
 
   return (

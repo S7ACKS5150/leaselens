@@ -60,13 +60,12 @@ export function PrivacyPage() {
           <strong>Online sync for sharing &amp; signing:</strong> When your phone is online, your inspection details
           (property info, names, room notes, photos, GPS if attached, signatures, and lock fingerprint) sync to our
           online servers so you can share the inspection with the other person using your invite code and both sides can
-          review and sign. Only someone with that inspection's unique invite code (or your team's organization code) can
+          review and sign. Only someone with that inspection's unique invite code (or your team code) can
           open it.
         </p>
         <p>
-          <strong>Paid online backup:</strong> {RETENTION_RULE_LINE} On the Portfolio Plan, reports stay backed up
-          online while your subscription is active plus 1 year after cancellation. Paid backup lets you restore your
-          signed report and photos on any device using your invite code or organization code.
+          <strong>Paid online backup:</strong> {RETENTION_RULE_LINE} Paid backup lets you restore your
+          signed report and photos on any device using your invite code or team code.
         </p>
         <p>
           <strong>Payments:</strong> Payments are processed by Stripe. LeaseLens never sees or stores your payment card
@@ -90,7 +89,7 @@ export function PrivacyPage() {
         </p>
         <p>
           <strong>On our servers:</strong> To request deletion of synced or backed-up inspection data from our servers,
-          email us with your invite code (or organization code) at{" "}
+          email us with your invite code (or team code) at{" "}
           <strong>{CONTACT_EMAIL_PLACEHOLDER}</strong>.
           {CONTACT_EMAIL_IS_PLACEHOLDER && (
             <span className="muted"> (Placeholder address — will be updated once our support inbox is live.)</span>

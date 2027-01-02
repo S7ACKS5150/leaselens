@@ -165,7 +165,7 @@ export function HomePage() {
         <section className="card pilot-bar stack small">
           <div className="row between">
             <strong>
-              {pilot.companyName} · {isActivePortfolioOrg(pilot) ? "Portfolio Plan" : "Landlord Pilot"}
+              {pilot.companyName} · {isActivePortfolioOrg(pilot) ? "Portfolio Plan" : "10-Inspection Free Pilot"}
             </strong>
             <span className={`badge ${isActivePortfolioOrg(pilot) || pilot.freeTurnoversRemaining > 0 ? "plan" : "best"}`}>
               {isActivePortfolioOrg(pilot) ? "Active · Unlimited" : pilotCounterLabel(pilot)}

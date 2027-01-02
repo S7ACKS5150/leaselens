@@ -230,7 +230,7 @@ export function TurnoverPage() {
           </Link>
         )}
         <Link to={`/t/${t.id}/sign`} className="btn primary block">
-          {locked ? "View signatures & lock" : `Sign-off (${t.signatures.length}/2)`}
+          {locked ? "View signatures & lock" : `Signatures (${t.signatures.length}/2)`}
         </Link>
         <button className="btn block" onClick={pdf} disabled={busy}>
           {busy ? "Building PDF…" : `Download ${kindLabel(t.kind)} Condition Report PDF`}
@@ -255,7 +255,7 @@ export function TurnoverPage() {
             <strong>Report Fingerprint</strong>
             <div className="muted">{TAMPER_EVIDENT_LINE}</div>
             <code className="hash">{t.seal.reportSha256}</code>
-            <div className="muted">Sealed {formatUtc(t.seal.sealedAtUtc)}</div>
+            <div className="muted">Signed & locked {formatUtc(t.seal.sealedAtUtc)}</div>
             <button
               className="btn"
               onClick={async () => setSealCheck((await verifyReportSeal(t)) ? "✓ Fingerprint verified — report has not been altered." : "⚠ Fingerprint mismatch!")}

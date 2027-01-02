@@ -3,13 +3,17 @@ import { Link, useParams } from "react-router-dom";
 import { useTurnover } from "../lib/useTurnover";
 import { SignaturePad } from "../components/SignaturePad";
 import type { SignerRole } from "../types";
-import { roleLabel } from "../types";
+
 import { sha256DataUrl } from "../lib/hash";
 import { computeReportSeal } from "../lib/seal";
 import { formatUtc, nowUtc } from "../lib/ids";
 import { trackEvent } from "../lib/analytics";
 import { useRole } from "../components/roleContext";
 import { TAMPER_EVIDENT_LINE, useDocumentTitle } from "../lib/siteConfig";
+
+function signerLabel(role: SignerRole): string {
+  return role === "tenant" ? "Renter" : "Landlord";
+}
 
 function SignerBlock({
   role,
@@ -31,22 +35,23 @@ function SignerBlock({
   if (existing) {
     return (
       <div className="card stack">
-        <strong>{roleLabel(role)} — signed</strong>
-        <img className="sig-preview" src={existing.dataUrl} alt={`${roleLabel(role)} signature`} />
+        <strong>{signerLabel(role)} — signed</strong>
+        <img className="sig-preview" src={existing.dataUrl} alt={`${signerLabel(role)} signature`} />
         <div className="small">{existing.signerName}</div>
         <div className="muted small">{formatUtc(existing.signedAtUtc)}</div>
+        <div className="muted small">Signature fingerprint</div>
         <code className="hash small">{existing.sha256}</code>
       </div>
     );
   }
   return (
     <div className="card stack">
-      <strong>{roleLabel(role)}</strong>
+      <strong>{signerLabel(role)}</strong>
       <label className="field">
         Full name
         <input value={name} onChange={(e) => setName(e.target.value)} disabled={locked} />
       </label>
-      <SignaturePad label={`${roleLabel(role)} signature`} disabled={locked} onChange={setInk} />
+      <SignaturePad label={`${signerLabel(role)} signature`} disabled={locked} onChange={setInk} />
       {err && <div className="error small">{err}</div>}
       <button
         className="btn primary block"
@@ -58,7 +63,7 @@ function SignerBlock({
           await onSign(role, name.trim(), ink);
         }}
       >
-        Sign as {roleLabel(role)}
+        Sign as {signerLabel(role)}
       </button>
     </div>
   );
@@ -91,9 +96,9 @@ export function SignPage() {
         d.seal = s;
       });
       void trackEvent("sealed", { turnoverId: t.id, props: { kind: t.kind } });
-      setMsg("Report sealed and locked.");
+      setMsg("Report signed and locked.");
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Could not seal");
+      setMsg(e instanceof Error ? e.message : "Could not lock the report");
     }
   };
 

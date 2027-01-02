@@ -77,7 +77,7 @@ export async function importTurnoverJson(file: File): Promise<Turnover> {
   const parsed = JSON.parse(await file.text());
   const t = parsed?.turnover as Turnover | undefined;
   if (!t || typeof t.id !== "string" || !Array.isArray(t.rooms)) {
-    throw new Error("Not a valid LeaseLens turnover file.");
+    throw new Error("Not a valid LeaseLens inspection file.");
   }
   await saveTurnover(t);
   return t;
